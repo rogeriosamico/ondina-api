@@ -132,8 +132,15 @@ function hourFloatToStr(hourFloat) {
 async function getTideFromOpenMeteo(lat, lng, timezone, date) {
   const tz = encodeURIComponent(timezone || "UTC");
   const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}&hourly=sea_level_height_msl&timezone=${tz}&start_date=${date}&end_date=${date}`;
-  const res = await fetch(url);
-  const json = await res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  let json;
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    json = await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
   const levels = json?.hourly?.sea_level_height_msl;
   if (!Array.isArray(levels) || levels.filter(v => v != null).length < 2) return null;
 

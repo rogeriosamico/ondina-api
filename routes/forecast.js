@@ -2,7 +2,9 @@ const express = require("express");
 const router = express.Router();
 const { getForecastData } = require("../services/forecast");
 const { getBeach, BEACHES } = require("../data/beaches");
-const { cache, isCacheValid, get6hTTL, saveToDisk } = require("../lib/cache");
+const { cache, isCacheValid, get6hTTL, saveToDisk, setCdnCache } = require("../lib/cache");
+
+const PARTIAL_TTL_MS = 10 * 60 * 1000;
 
 router.get("/forecast", async (req, res) => {
   const { beach, date } = req.query;
@@ -11,7 +13,10 @@ router.get("/forecast", async (req, res) => {
   try {
     const debug = req.query.debug === "1";
     const data = await getForecastData(beach, date, { debug });
-    if (!debug) saveToDisk();
+    if (!debug) {
+      saveToDisk();
+      setCdnCache(res);
+    }
     res.json(data);
   } catch (err) {
     console.error(err);
@@ -35,7 +40,10 @@ router.get("/forecast-all", async (req, res) => {
 
   const listKey = `forecast-all|${date}`;
   if (isCacheValid(cache[listKey])) {
-    return res.json(cache[listKey].data);
+    const cached = cache[listKey].data;
+    if (cached.loaded === cached.total) setCdnCache(res);
+    else setCdnCache(res, { maxAge: 60, stale: 600 });
+    return res.json(cached);
   }
 
   const beachNames = Object.keys(BEACHES);
@@ -44,8 +52,14 @@ router.get("/forecast-all", async (req, res) => {
 
   const response = { date, beaches: data, total: beachNames.length, loaded: data.length };
 
+  // Lista completa: 6h. Parcial: 10 min, pra não reconstruir a lista a cada requisição quando uma praia
+  // falha. Quando expira, só as praias que faltaram vão ao Open-Meteo (as outras estão no cache por praia).
   if (data.length === beachNames.length) {
     cache[listKey] = { data: response, expiresAt: get6hTTL() };
+    setCdnCache(res);
+  } else if (data.length > 0) {
+    cache[listKey] = { data: response, expiresAt: Date.now() + PARTIAL_TTL_MS };
+    setCdnCache(res, { maxAge: 60, stale: 600 });
   }
   if (data.length > 0) {
     saveToDisk();

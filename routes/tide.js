@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { getTideData } = require("../services/tide");
+const { setCdnCache } = require("../lib/cache");
 
 router.get("/tide", async (req, res) => {
   const { date, beach } = req.query;
@@ -8,6 +9,7 @@ router.get("/tide", async (req, res) => {
   try {
     const data = await getTideData(date, beach);
     if (!data) return res.status(404).json({ error: "Sem dados de maré para essa data." });
+    setCdnCache(res);
     res.json(data);
   } catch (err) {
     console.error(err);
