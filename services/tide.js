@@ -15,34 +15,86 @@ async function getDB() {
   return db;
 }
 
+// Porto de cada `harbor` usado em data/beaches.js, identificado pelo NOME (estável),
+// não pelo `id_harbor_state` do SQLite. O código da Marinha muda de porto entre anos —
+// ex.: sc03 = Itajaí em 2025 e Florianópolis em 2026; se02 e ma02–ma04 também trocam.
+// As chaves seguem o significado de 2026 e não mudam mais quando o SQLite for atualizado
+// com um ano novo — só conferir se os nomes abaixo continuam batendo (ver BEACHES.md).
+const HARBORS = {
+  pe01: { state: "pe", name: "ARQUIPÉLAGO DE FERNANDO DE NORONHA%" },
+  pe02: { state: "pe", name: "PORTO DO RECIFE%" },
+  pe03: { state: "pe", name: "PORTO DE SUAPE%" },
+  rn04: { state: "rn", name: "PORTO DE NATAL%" },
+  pb01: { state: "pb", name: "PORTO DE CABEDELO%" },
+  ce01: { state: "ce", name: "TERMINAL PORTUÁRIO DO PECÉM%" },
+  ce02: { state: "ce", name: "PORTO DE MUCURIPE%" },
+  pi01: { state: "pi", name: "PORTO DE LUÍS CORREIA%" },
+  ma01: { state: "ma", name: "SÃO LUÍS%" },
+  al01: { state: "al", name: "PORTO DE MACEIÓ%" },
+  se02: { state: "se", name: "CAPITANIA DOS PORTOS DE SERGIPE%" },
+  ba01: { state: "ba", name: "PORTO DE MADRE DE DEUS%" },
+  ba03: { state: "ba", name: "PORTO DE SALVADOR%" },
+  ba04: { state: "ba", name: "PORTO DE ILHÉUS%" },
+  es01: { state: "es", name: "TERMINAL DE BARRA DO RIACHO%" },
+  es02: { state: "es", name: "PORTO DE TUBARÃO%" },
+  es05: { state: "es", name: "TERMINAL DA PONTA DO UBU%" },
+  rj02: { state: "rj", name: "TERMINAL MARÍTIMO DE IMBETIBA%" },
+  rj03: { state: "rj", name: "PORTO DO RIO DE JANEIRO%" },
+  rj05: { state: "rj", name: "PORTO DO FORNO%" },
+  rj07: { state: "rj", name: "PORTO DE ANGRA DOS REIS%" },
+  sp01: { state: "sp", name: "PORTO DE SÃO SEBASTIÃO%" },
+  sp02: { state: "sp", name: "PORTO DE SANTOS%" },
+  pr03: { state: "pr", name: "BARRA DE PARANAGUÁ CANAL SUESTE%" },
+  pr04: { state: "pr", name: "BARRA DE PARANAGUÁ CANAL DA GALHETA%" },
+  sc02: { state: "sc", name: "PORTO DE ITAJAÍ%" },
+  sc03: { state: "sc", name: "PORTO DE FLORIANÓPOLIS%" },
+  sc04: { state: "sc", name: "PORTO DE IMBITUBA%" },
+  rs01: { state: "rs", name: "PORTO DO RIO GRANDE%" },
+};
+
 async function getTideFromSQLite(harbor, date) {
+  const harborDef = HARBORS[harbor];
+  if (!harborDef) return null;
+
   const database = await getDB();
   const dateObj = new Date(date + "T12:00:00");
   const year  = dateObj.getFullYear();
   const month = dateObj.getMonth() + 1;
   const day   = dateObj.getDate();
 
+  // Subquery pega UMA linha de data_mare por porto/ano (o SQLite tem portos duplicados
+  // em alguns anos, ex.: São Francisco do Sul aparece 2x em 2025).
   const stmt = database.prepare(`
     SELECT h.hour, h.level
     FROM hour_data h
     JOIN day_data d   ON h.day_data_id   = d.id
     JOIN month_data m ON d.month_data_id = m.id
-    JOIN data_mare dm ON m.data_mare_id  = dm.id
-    WHERE dm.id_harbor_state = :harbor AND dm.year = :year AND m.month = :month AND d.day = :day
+    WHERE m.data_mare_id = (
+      SELECT id FROM data_mare
+      WHERE state = :state AND harbor_name LIKE :name AND year = :year
+      ORDER BY id LIMIT 1
+    ) AND m.month = :month AND d.day = :day
     ORDER BY h.hour
   `);
 
-  stmt.bind({ ':harbor': harbor, ':year': year, ':month': month, ':day': day });
+  stmt.bind({ ':state': harborDef.state, ':name': harborDef.name, ':year': year, ':month': month, ':day': day });
   const rows = [];
   while (stmt.step()) rows.push(stmt.getAsObject());
   stmt.free();
 
   if (!rows.length) return null;
 
-  return rows.map(r => ({
-    hour:  r.hour.substring(0, 5),
-    level: parseFloat(r.level.toFixed(2)),
-  }));
+  // Maré mista (Sul/Sudeste — Paranaguá, Itajaí, Florianópolis, Imbituba, às vezes São
+  // Sebastião/Rio/Angra): a tábua lista extremos secundários a ~1h um do outro, até 8 por
+  // dia, o que sobrepõe os labels do TideChart. Mesmo filtro do Open-Meteo (enforceMinGap):
+  // mantém o extremo mais marcado. As tábuas do Nordeste nunca têm extremos a menos de
+  // ~5.5h, então não são afetadas.
+  const points = rows.map(r => {
+    const [h, m] = r.hour.split(":").map(Number);
+    return { hourFloat: h + m / 60, hour: r.hour.substring(0, 5), level: parseFloat(r.level.toFixed(2)) };
+  });
+  return enforceMinGap(points, points.map(p => p.level))
+    .map(p => ({ hour: p.hour, level: p.level }));
 }
 
 // Média móvel de 3 pontos (bordas replicam o valor da ponta) — usada só para achar

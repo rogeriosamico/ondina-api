@@ -238,22 +238,110 @@ function logObservation({ hour, beach, predicted, observed, notes = "" }) {
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
 
+const DEFAULT_TZ = "America/Recife";
+const MARINE_HOURLY = "wave_height,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,secondary_swell_wave_height,secondary_swell_wave_period,secondary_swell_wave_direction,sea_level_height_msl";
+const WIND_HOURLY   = "wind_speed_10m,wind_direction_10m,temperature_2m,weather_code";
+
+// Monta as URLs do Open-Meteo para uma ou várias coordenadas (lat/lng separados por vírgula).
+// Com várias coordenadas a API devolve um array na mesma ordem; com uma, um objeto.
+function openMeteoUrls(coords, timezone, date) {
+  const lats = coords.map(c => c.lat).join(",");
+  const lngs = coords.map(c => c.lng).join(",");
+  const tz = encodeURIComponent(timezone || DEFAULT_TZ);
+  return {
+    marineUrl: `https://marine-api.open-meteo.com/v1/marine?latitude=${lats}&longitude=${lngs}&hourly=${MARINE_HOURLY}&timezone=${tz}&start_date=${date}&end_date=${date}`,
+    windUrl:   `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}&hourly=${WIND_HOURLY}&daily=sunrise,sunset&timezone=${tz}&start_date=${date}&end_date=${date}`,
+  };
+}
+
 async function getForecastData(beach, date, { debug = false } = {}) {
   const cacheKey = `forecast|${beach}|${date}`;
   if (!debug && isCacheValid(cache[cacheKey])) return { ...cache[cacheKey].data, cached: true };
 
   const { lat, lng, timezone } = getBeach(beach);
-  const beachProfile = BEACH_PROFILES[beach] ?? null;
-  const tz = encodeURIComponent(timezone || "America/Recife");
-
-  const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}&hourly=wave_height,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,secondary_swell_wave_height,secondary_swell_wave_period,secondary_swell_wave_direction,sea_level_height_msl&timezone=${tz}&start_date=${date}&end_date=${date}`;
-  const windUrl   = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=wind_speed_10m,wind_direction_10m,temperature_2m,weather_code&daily=sunrise,sunset&timezone=${tz}&start_date=${date}&end_date=${date}`;
+  const { marineUrl, windUrl } = openMeteoUrls([{ lat, lng }], timezone, date);
 
   const [marineRes, windRes] = await Promise.all([fetchWithTimeout(marineUrl), fetchWithTimeout(windUrl)]);
   const marineJson = await marineRes.json();
   const windJson   = await windRes.json();
 
-  if (!marineJson.hourly || !windJson.hourly) throw new Error("Sem dados para essa data.");
+  return buildForecast(beach, date, marineJson, windJson, { debug });
+}
+
+// Versão em lote para o /forecast-all: em vez de 2 chamadas ao Open-Meteo por praia,
+// agrupa as praias sem cache por fuso e faz 2 chamadas multi-coordenada por bloco de
+// até `chunkSize` praias, todos os blocos em paralelo. Cada praia vai pro mesmo cache
+// (`forecast|beach|date`) que o /forecast usa. Devolve um array na ordem de `beaches`,
+// com null nas praias que falharam (bloco com erro ou praia sem dados).
+async function getForecastDataBatch(beaches, date, { chunkSize = 50 } = {}) {
+  const results = new Array(beaches.length).fill(null);
+  const pending = [];
+  beaches.forEach((beach, i) => {
+    const cached = cache[`forecast|${beach}|${date}`];
+    if (isCacheValid(cached)) results[i] = { ...cached.data, cached: true };
+    else pending.push(i);
+  });
+  if (!pending.length) return results;
+
+  const groups = {};
+  for (const i of pending) {
+    const tz = getBeach(beaches[i]).timezone || DEFAULT_TZ;
+    (groups[tz] ??= []).push(i);
+  }
+  const chunks = [];
+  for (const [tz, idxs] of Object.entries(groups)) {
+    for (let k = 0; k < idxs.length; k += chunkSize) chunks.push({ tz, idxs: idxs.slice(k, k + chunkSize) });
+  }
+
+  // Busca um bloco; se o Open-Meteo responder com erro (ex.: falha transitória ou limite de
+  // requisições), tenta de novo uma vez antes de desistir do bloco.
+  async function fetchChunk(tz, idxs) {
+    const coords = idxs.map(i => getBeach(beaches[i]));
+    const { marineUrl, windUrl } = openMeteoUrls(coords, tz, date);
+    let lastErr;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const [marineRes, windRes] = await Promise.all([fetchWithTimeout(marineUrl, 20000), fetchWithTimeout(windUrl, 20000)]);
+        const marineAll = [].concat(await marineRes.json());
+        const windAll   = [].concat(await windRes.json());
+        const apiErr = [marineAll[0], windAll[0]].find(j => j?.error);
+        if (apiErr) throw new Error(`Open-Meteo: ${apiErr.reason}`);
+        if (marineAll.length !== idxs.length || windAll.length !== idxs.length) {
+          throw new Error(`Open-Meteo devolveu ${marineAll.length}/${windAll.length} locais, esperado ${idxs.length}`);
+        }
+        if (marineAll.some(j => !j?.hourly) || windAll.some(j => !j?.hourly)) throw new Error("resposta sem hourly");
+        return { marineAll, windAll };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
+
+  await Promise.all(chunks.map(async ({ tz, idxs }) => {
+    try {
+      const { marineAll, windAll } = await fetchChunk(tz, idxs);
+      await Promise.all(idxs.map(async (i, k) => {
+        try {
+          results[i] = await buildForecast(beaches[i], date, marineAll[k], windAll[k]);
+        } catch (err) {
+          console.error(`[forecast-all] ${beaches[i]}: ${err.message}`);
+        }
+      }));
+    } catch (err) {
+      console.error(`[forecast-all] bloco ${tz} (${idxs.length} praias): ${err.message}`);
+    }
+  }));
+  return results;
+}
+
+// Classifica as 24 horas de uma praia a partir das respostas do Open-Meteo (marine + wind)
+// e grava no cache. Usado pelo /forecast (uma praia) e pelo /forecast-all (lote).
+async function buildForecast(beach, date, marineJson, windJson, { debug = false } = {}) {
+  const cacheKey = `forecast|${beach}|${date}`;
+  const beachProfile = BEACH_PROFILES[beach] ?? null;
+
+  if (!marineJson?.hourly || !windJson?.hourly) throw new Error("Sem dados para essa data.");
 
   const sunriseHour = windJson.daily?.sunrise?.[0]
     ? new Date(windJson.daily.sunrise[0]).getHours() : 6;
@@ -415,4 +503,4 @@ async function getForecastData(beach, date, { debug = false } = {}) {
   return { ...data, cached: false };
 }
 
-module.exports = { getForecastData, logObservation };
+module.exports = { getForecastData, getForecastDataBatch, logObservation };

@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { getForecastData } = require("../services/forecast");
+const { getForecastData, getForecastDataBatch } = require("../services/forecast");
 const { getBeach, BEACHES } = require("../data/beaches");
 const { cache, isCacheValid, get6hTTL, saveToDisk, setCdnCache } = require("../lib/cache");
 
@@ -24,16 +24,6 @@ router.get("/forecast", async (req, res) => {
   }
 });
 
-async function allSettledInBatches(items, fn, batchSize = 4) {
-  const results = [];
-  for (let i = 0; i < items.length; i += batchSize) {
-    const batch = items.slice(i, i + batchSize);
-    const batchResults = await Promise.allSettled(batch.map(fn));
-    results.push(...batchResults);
-  }
-  return results;
-}
-
 router.get("/forecast-all", async (req, res) => {
   const { date } = req.query;
   if (!date) return res.status(400).json({ error: "Data obrigatória." });
@@ -47,8 +37,11 @@ router.get("/forecast-all", async (req, res) => {
   }
 
   const beachNames = Object.keys(BEACHES);
-  const results = await allSettledInBatches(beachNames, beach => getForecastData(beach, date), 4);
-  const data = results.map(r => r.status === "fulfilled" ? r.value : null).filter(Boolean);
+  // Lote multi-coordenada: ~2 chamadas ao Open-Meteo por bloco de 50 praias, em vez de 2 por praia
+  // (ver getForecastDataBatch). Com ~120 praias o caminho antigo (lotes de 4 em sequência) não
+  // cabia no timeout de 15s do front com cache frio.
+  const results = await getForecastDataBatch(beachNames, date);
+  const data = results.filter(Boolean);
 
   const response = { date, beaches: data, total: beachNames.length, loaded: data.length };
 

@@ -5,6 +5,7 @@
       "src": "index.js",
       "use": "@vercel/node",
       "config": {
+        "maxDuration": 60,
         "includeFiles": [
           "taubinha.sqlite",
           "node_modules/sql.js/dist/sql-wasm.wasm"
