@@ -117,7 +117,7 @@ function buildEmail(items, date) {
       <tr><td style="padding:4px 0 32px;font-size:14px;line-height:20px;color:${DS.textSecondary};">${escapeHtml(dateLabel(date).replace(/^./, (c) => c.toUpperCase()))}</td></tr>
       ${items.map((i) => beachCard(i, date)).join("")}
       <tr><td style="padding-top:16px;border-top:1px solid ${DS.border};font-size:11px;line-height:16px;color:${DS.textSecondary};">
-        Você recebe este e-mail porque ligou o alerta dessas praias no Ondina. Pra desligar, abre a praia e toca em "Alerta ligado".
+        Você recebe este e-mail porque ligou o alerta dessas praias no Ondina. Pra desligar, vai em <a href="${APP_URL}/alertas" style="color:${DS.textSecondary};">Alertas</a>, no menu.
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
@@ -156,7 +156,11 @@ async function runAlerts({ dry = false, force = false, date = tomorrowInBrazil()
   if (!dry && !process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY ausente");
 
   const db = supabaseAdmin();
-  const { data: alerts, error } = await db.from("alerts").select("id, user_id, beach_name, last_sent_for");
+  // Só alertas ligados: desligados continuam na lista do app, mas não recebem e-mail.
+  const { data: alerts, error } = await db
+    .from("alerts")
+    .select("id, user_id, beach_name, last_sent_for")
+    .eq("enabled", true);
   if (error) throw error;
 
   // E-mail de cada usuário com alerta.
