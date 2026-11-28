@@ -3,11 +3,10 @@ const { createClient } = require("@supabase/supabase-js");
 const { getForecastData } = require("./forecast");
 const { getBeach } = require("../data/beaches");
 
-// Alerta "me avisa quando der Bom" (beta). Roda às 19h de Brasília (Vercel Cron) e manda
-// um e-mail por usuário com as praias que estarão Bom AMANHÃ. Ver ondina-app/docs/specs/login-intent.md.
+// Alerta "me avisa quando der Bom", aberto para todo mundo com conta. Roda às 19h de Brasília
+// (Vercel Cron) e manda um e-mail por usuário com as praias que estarão Bom AMANHÃ.
+// Ver ondina-app/docs/specs/alertas.md.
 
-const BETA_EMAILS = (process.env.ALERTS_BETA_EMAILS || "")
-  .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 const APP_URL = (process.env.APP_URL || "https://www.ondina.surf").replace(/\/$/, "");
 const FROM = process.env.ALERTS_FROM || "Ondina <onboarding@resend.dev>";
 
@@ -118,7 +117,7 @@ function buildEmail(items, date) {
       <tr><td style="padding:4px 0 32px;font-size:14px;line-height:20px;color:${DS.textSecondary};">${escapeHtml(dateLabel(date).replace(/^./, (c) => c.toUpperCase()))}</td></tr>
       ${items.map((i) => beachCard(i, date)).join("")}
       <tr><td style="padding-top:16px;border-top:1px solid ${DS.border};font-size:11px;line-height:16px;color:${DS.textSecondary};">
-        Você recebe este e-mail porque ligou o alerta dessas praias no Ondina (beta). Pra desligar, abre a praia e toca em "Alerta ligado".
+        Você recebe este e-mail porque ligou o alerta dessas praias no Ondina. Pra desligar, abre a praia e toca em "Alerta ligado".
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
@@ -154,19 +153,18 @@ async function capture(event, distinctId, properties) {
 
 // dry: não envia nem marca como enviado. force: ignora last_sent_for. date: dia alvo (padrão: amanhã).
 async function runAlerts({ dry = false, force = false, date = tomorrowInBrazil() } = {}) {
-  if (!BETA_EMAILS.length) return { date, skipped: "ALERTS_BETA_EMAILS vazio" };
   if (!dry && !process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY ausente");
 
   const db = supabaseAdmin();
   const { data: alerts, error } = await db.from("alerts").select("id, user_id, beach_name, last_sent_for");
   if (error) throw error;
 
-  // E-mail de cada usuário com alerta; só o beta recebe.
+  // E-mail de cada usuário com alerta.
   const emails = {};
   for (const userId of new Set(alerts.map((a) => a.user_id))) {
     const { data } = await db.auth.admin.getUserById(userId);
     const email = data?.user?.email?.toLowerCase();
-    if (email && BETA_EMAILS.includes(email)) emails[userId] = email;
+    if (email) emails[userId] = email;
   }
 
   // Veredito de amanhã por praia (uma chamada por praia, com o mesmo cache do /forecast).
