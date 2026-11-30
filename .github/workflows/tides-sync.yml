@@ -1,0 +1,55 @@
+# Atualiza a tábua de maré (taubinha.sqlite) a partir do arquivo público gerado dos PDFs da Marinha.
+# Sem ação humana: se entrar ano novo, faz commit no main e a Vercel sobe sozinha.
+# Se a fonte sumir ou vier inválida, o job fica vermelho (o GitHub avisa por e-mail) e o app
+# continua com a maré do Open-Meteo. Ver BEACHES.md, "Maré: como se mantém sozinha".
+name: Maré — sincronizar tábua
+
+on:
+  schedule:
+    - cron: "0 12 1 * *"   # dia 1 de cada mês, 9h BRT
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tides-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --omit=dev
+
+      - name: Sincronizar
+        id: sync
+        continue-on-error: true
+        run: node scripts/tides/sync.js
+
+      - name: Commit se mudou
+        run: |
+          if git diff --quiet -- taubinha.sqlite; then
+            echo "Sem mudança no taubinha.sqlite."
+            exit 0
+          fi
+          YEARS=$(node -e "const s=require('sql.js');s().then(S=>{const d=new S.Database(require('fs').readFileSync('taubinha.sqlite'));console.log(d.exec('SELECT DISTINCT year FROM data_mare ORDER BY year')[0].values.flat().join(', '))})")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add taubinha.sqlite
+          git commit -m "Maré: atualiza tábua oficial (anos ${YEARS})"
+          git push
+
+      - name: Falhar se a sincronização falhou
+        if: steps.sync.outcome == 'failure'
+        run: |
+          echo "A sincronização encontrou problema (ver o passo Sincronizar e o resumo do job)."
+          exit 1

@@ -202,6 +202,15 @@ async function getTideFromOpenMeteo(lat, lng, timezone, date) {
   return extrema.map(p => ({ hour: hourFloatToStr(p.hourFloat), level: p.level }));
 }
 
+// Avisa no log (uma vez por porto/ano por instância) que a tábua faltou e a maré veio do Open-Meteo.
+const warnedMissing = new Set();
+function warnMissingTable(harbor, date) {
+  const key = `${harbor}|${date.slice(0, 4)}`;
+  if (warnedMissing.has(key)) return;
+  warnedMissing.add(key);
+  console.warn(`[tide] sem tábua da Marinha para ${harbor} em ${date} — usando Open-Meteo`);
+}
+
 async function getTideData(date, beachName) {
   const beachData = beachName ? getBeach(beachName) : null;
   if (!beachData) return null;
@@ -211,14 +220,20 @@ async function getTideData(date, beachName) {
 
   if (isCacheValid(cache[cacheKey])) return { ...cache[cacheKey].data, cached: true };
 
-  const tides = harbor
-    ? await getTideFromSQLite(harbor, date)
-    : await getTideFromOpenMeteo(beachData.lat, beachData.lng, beachData.timezone, date);
+  // Tábua oficial (SQLite) quando a praia tem porto; sem porto, ou se o SQLite não tiver a data
+  // (ano novo que ainda não entrou, dia faltando como o 16/12), cai na maré modelada do Open-Meteo.
+  // Assim o gráfico nunca some numa virada de ano. Ver BEACHES.md, "Maré: como se mantém sozinha".
+  let tides = harbor ? await getTideFromSQLite(harbor, date) : null;
+  let source = tides ? "marinha" : "open-meteo";
+  if (!tides) {
+    if (harbor) warnMissingTable(harbor, date);
+    tides = await getTideFromOpenMeteo(beachData.lat, beachData.lng, beachData.timezone, date);
+  }
   if (!tides) return null;
 
-  const data = { date, harbor: harbor ?? null, tides };
+  const data = { date, harbor: harbor ?? null, source, tides };
   cache[cacheKey] = { data, expiresAt: get6hTTL() };
   return data;
 }
 
-module.exports = { getTideData };
+module.exports = { getTideData, HARBORS };
