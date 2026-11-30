@@ -38,7 +38,7 @@ const BEACH_PROFILES = {
   },
 
   // Vizinha do Paiva, mesma costa SE — beach break de areia
-  // Fonte: localização (lat -8.3989), comportamento esperado igual ao Paiva
+  // Fonte: localização (lat -8.2972, ~4 km ao sul do Paiva), comportamento esperado igual ao Paiva
   "Itapuama": {
     idealSwellDirs: ["SE", "E"],
     minPeriod: 8,
@@ -123,7 +123,8 @@ const BEACH_PROFILES = {
   // ─── Rio Grande do Norte ───────────────────────────────────────────────────
 
   // Costa norte, reef ativa com maré subindo/cheia
-  // Fonte: ranchogostoso.com.br, localização (lat -5.1089)
+  // Fonte: ranchogostoso.com.br. Coordenada: OSM, praia tipo beach (corrigida em 30/11/2026; antes caía em Touros).
+  // Revisado em 30/11/2026: no lugar certo a costa também abre para N/NE, então o perfil continua valendo.
   "Tourinhos": {
     idealSwellDirs: ["N", "NE"],
     minPeriod: 9,
@@ -195,7 +196,8 @@ const BEACH_PROFILES = {
   },
 
   // Beach break na costa NO do CE, campeonatos regionais de NE swell
-  // Fonte: ceara.gov.br, localização (lat -3.4685)
+  // Fonte: ceara.gov.br. Coordenada: OSM, vila da Taíba (corrigida em 30/11/2026; antes caía perto de Paracuru).
+  // Revisado em 30/11/2026: mesma costa voltada para N/NE, perfil mantido.
   "Taíba": {
     idealSwellDirs: ["NE", "N"],
     minPeriod: 7,
@@ -204,14 +206,17 @@ const BEACH_PROFILES = {
     badTide:   ["high"],
   },
 
-  // Beach break costa NO do CE, mesma exposição de Taíba e Preá
-  // Fonte: surfguru.com.br, localização (lat -3.2189)
+  // Costa NO do CE, mesma exposição de Taíba e Preá; fundo com recifes de coral rente à praia
+  // Fonte: surfguru.com.br; visiteflecheiras.com.br e guias locais (piscinas naturais entre os recifes na maré baixa).
+  // Coordenada: OSM, vila de Flecheiras (corrigida em 30/11/2026; antes caía em Mundaú, 30 km a oeste).
+  // Revisado em 30/11/2026: maré invertida. Na baixa o recife fica exposto (é quando se formam as piscinas),
+  // então a onda pede meia maré para cheia. Swell mantido. Não validado em campo.
   "Flecheiras": {
     idealSwellDirs: ["NE", "N"],
     minPeriod: 7,
     badSwellDirs: ["S", "SE"],
-    idealTide: ["low", "mid"],
-    badTide:   ["high"],
+    idealTide: ["mid", "high"],
+    badTide:   ["low"],
   },
 
   // Beach break de Fortaleza, costa NE do CE — NE swell com WNW offshore
@@ -225,7 +230,7 @@ const BEACH_PROFILES = {
   },
 
   // Costa SE do CE (perto da divisa com RN) — SE/E swell, beach break
-  // Fonte: surfguru.com.br, localização (lat -4.5222)
+  // Fonte: surfguru.com.br, localização (lat -4.5219)
   "Canoa Quebrada": {
     idealSwellDirs: ["SE", "E"],
     minPeriod: 8,
@@ -234,8 +239,12 @@ const BEACH_PROFILES = {
     badTide:   ["high"],
   },
 
-  // Próxima a Canoa Quebrada, influência de reef lateral — janela de maré estreita
-  // Fonte: localização (lat -4.8264), guias regionais
+  // Icapuí, a leste de Canoa Quebrada — reef de pedra numa ponta voltada para leste, ondas rápidas e fortes,
+  // para avançados; janela de maré estreita (atenção na maré baixa).
+  // Fonte: ondesurfar.com ("Ponta Grossa – Litoral Leste": reef, E/SE, avançado; o site rotula como Beberibe,
+  // mas cita a Redonda a 5,7 km, que fica em Icapuí, colada nesta Ponta Grossa), guias regionais.
+  // Coordenada: OSM, praia tipo beach em Icapuí (corrigida em 30/11/2026; antes caía 25 km a sudeste, no RN).
+  // Revisado em 30/11/2026: perfil mantido.
   "Ponta Grossa": {
     idealSwellDirs: ["SE", "E"],
     minPeriod: 8,
@@ -299,7 +308,7 @@ const BEACH_PROFILES = {
   },
 
   // Recifes de coral na costa NE da Bahia — reef prefere maré enchendo/cheia
-  // Fonte: surfbahia.com.br, localização (lat -12.5778)
+  // Fonte: surfbahia.com.br, localização (lat -12.5786)
   "Praia do Forte": {
     idealSwellDirs: ["SE", "E"],
     minPeriod: 7,
@@ -340,8 +349,10 @@ const BEACH_PROFILES = {
     badTide:   ["high"],
   },
 
-  // Costa leste ao norte de JP — windswells e groundswells E/SE
-  // Fonte: localização (lat -6.9283), padrão do litoral PB leste
+  // Costa leste ao norte de JP — windswells e groundswells E/SE; "ondas extensas", etapas do Paraibano de Surf
+  // Fonte: padrão do litoral PB leste; Jornal da Paraíba e Sandee (pico de competição).
+  // Coordenada: OSM, praia tipo beach em Barra do Mamanguape (corrigida em 30/11/2026; antes caía em Lucena).
+  // Revisado em 30/11/2026: no lugar certo a costa continua voltada para E, perfil mantido.
   "Praia de Campina": {
     idealSwellDirs: ["E", "SE"],
     minPeriod: 7,
@@ -350,10 +361,14 @@ const BEACH_PROFILES = {
     badTide:   ["high"],
   },
 
-  // Costa norte da PB (Mataraca) — swell N/NE; foz de rio, janela de maré estreita
-  // Fonte: paraibatrip, localização (lat -6.5997, lng -35.0578)
+  // Litoral norte da PB (Mataraca), costa voltada para E/ENE — foz do Rio Camaratuba, janela de maré estreita.
+  // Picos: Boca da Barra e Mãe Santa. Sede da Seletiva Norte/Nordeste e do Paraibano de Surf em março,
+  // apontada pela Federação Paraibana como "a melhor onda" do estado nessa época (temporada de swell N/NE).
+  // Fonte: paraibatrip; A União; waves.com.br (mar/2026).
+  // Coordenada: OSM, praia tipo beach (corrigida em 30/11/2026; antes caía 10 km para dentro do continente).
+  // Revisado em 30/11/2026: a costa é voltada para leste, não para norte — E entra como ideal junto com N/NE.
   "Barra de Camaratuba": {
-    idealSwellDirs: ["N", "NE"],
+    idealSwellDirs: ["N", "NE", "E"],
     minPeriod: 9,
     badSwellDirs: ["S", "SE"],
     idealTide: ["mid"],
