@@ -1,12 +1,15 @@
 # Atualiza a tábua de maré (taubinha.sqlite) a partir do arquivo público gerado dos PDFs da Marinha.
 # Sem ação humana: se entrar ano novo, faz commit no main e a Vercel sobe sozinha.
+# A partir de 15/12, se o ano seguinte ainda não entrou, o job fica vermelho (e-mail) para dar tempo de cobrar a fonte.
 # Se a fonte sumir ou vier inválida, o job fica vermelho (o GitHub avisa por e-mail) e o app
 # continua com a maré do Open-Meteo. Ver BEACHES.md, "Maré: como se mantém sozinha".
 name: Maré — sincronizar tábua
 
 on:
   schedule:
-    - cron: "0 12 1 * *"   # dia 1 de cada mês, 9h BRT
+    # Todo dia, 9h BRT, só de outubro a fevereiro: é quando o ano novo aparece
+    # (2026 entrou em 27/02/2026). De março a setembro não há o que buscar.
+    - cron: "0 12 * 10,11,12,1,2 *"
   workflow_dispatch:
 
 permissions:

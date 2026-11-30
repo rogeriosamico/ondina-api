@@ -4,7 +4,7 @@
 // Baixa o SQLite público que o dev do tabuamare.api.br gera dos PDFs da Marinha (CHM),
 // valida e copia para o nosso arquivo só os anos novos (ou corrigidos, do ano corrente em diante).
 // Anos passados nunca mudam. Se a fonte sumir ou vier quebrada, não toca no nosso arquivo.
-// Roda todo mês pelo GitHub Actions (.github/workflows/tides-sync.yml) e pode rodar à mão:
+// Roda todo dia de outubro a fevereiro pelo GitHub Actions (.github/workflows/tides-sync.yml) e pode rodar à mão:
 //
 //   node scripts/tides/sync.js            # aplica
 //   node scripts/tides/sync.js --dry-run  # só mostra o que faria
@@ -19,7 +19,7 @@ const crypto = require("crypto");
 const initSqlJs = require("sql.js");
 const { HARBORS } = require("../../services/tide");
 
-// TIDES_DB e TIDES_SOURCE_FILE existem só para teste (rodar contra cópias, sem rede).
+// TIDES_DB, TIDES_SOURCE_FILE e TIDES_NOW existem só para teste (rodar contra cópias, sem rede).
 const DB_PATH = process.env.TIDES_DB || path.join(__dirname, "../../taubinha.sqlite");
 const SOURCES = [
   "https://raw.githubusercontent.com/Ddiidev/tabua_mare_api/HEAD/taubinha.sqlite",
@@ -169,8 +169,18 @@ async function main() {
   const SQL = await initSqlJs();
   const local = new SQL.Database(fs.readFileSync(DB_PATH));
   const localYears = years(local);
-  const currentYear = new Date().getFullYear();
+  const now = process.env.TIDES_NOW ? new Date(process.env.TIDES_NOW) : new Date(); // TIDES_NOW: só teste
+  const currentYear = now.getFullYear();
   log(`Nosso arquivo: anos ${localYears.join(", ")}`);
+
+  // Ano que importa agora: o seguinte em out–dez, o corrente em jan–fev (fora disso o cron nem roda).
+  // Se ele já está no arquivo e válido, não há o que fazer até a próxima janela (outubro).
+  const targetYear = now.getMonth() >= 9 ? currentYear + 1 : currentYear;
+  if (localYears.includes(targetYear) && validateYear(local, targetYear).length === 0) {
+    note(`Já temos a tábua de ${targetYear}. Nada a fazer até outubro.`);
+    writeSummary();
+    return;
+  }
 
   // 1. Fonte: o primeiro endereço que responder com um SQLite de schema igual ao nosso.
   let remote = null;
@@ -220,8 +230,16 @@ async function main() {
     changed = true;
   }
 
+  // Alarme: de 15/12 em diante, o ano seguinte já devia ter entrado (e, em jan/fev, o ano corrente).
+  // O job fica vermelho para o GitHub avisar por e-mail; o app segue no Open-Meteo até lá.
+  const neededYear = now.getMonth() === 11 && now.getDate() >= 15 ? currentYear + 1
+    : now.getMonth() <= 1 ? currentYear : null;
+  const missingNeeded = neededYear && !years(local).includes(neededYear) && !(DRY_RUN && years(remote).includes(neededYear));
+  if (missingNeeded) note(`Atenção: ainda não temos a tábua de ${neededYear}. Até ela entrar, a maré vem do Open-Meteo.`);
+
   if (!changed) {
     note("Nada novo na fonte. Nosso arquivo não mudou.");
+    if (missingNeeded) fail(`tábua de ${neededYear} ainda não publicada na fonte — vale avisar o dev`);
     if (rejected) fail(`${rejected} ano(s) da fonte recusado(s) na validação; ver acima`);
     writeSummary();
     return;
@@ -243,6 +261,7 @@ async function main() {
   note(`Gravado: anos ${years(local).join(", ")}, ${mb.toFixed(1)} MB`);
   // O que passou foi gravado; se algum ano foi recusado, o job ainda fica vermelho para avisar.
   if (rejected) fail(`${rejected} ano(s) da fonte recusado(s) na validação; ver acima`);
+  if (missingNeeded) fail(`tábua de ${neededYear} ainda não publicada na fonte — vale avisar o dev`);
   writeSummary();
 }
 
