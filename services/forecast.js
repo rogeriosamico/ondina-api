@@ -5,6 +5,10 @@ const { cache, isCacheValid, get6hTTL } = require("../lib/cache");
 const { getTideData } = require("./tide");
 const { getWindFallback, getWindFallbackMany } = require("./wind-fallback");
 
+// Previsão montada com o vento do plano B (MET Norway) vale só 15 min no cache: assim que o
+// Open-Meteo volta, a próxima requisição depois disso já usa ele de novo. Nada fica "preso" no plano B.
+const FALLBACK_TTL_MS = 15 * 60 * 1000;
+
 // ─── Parâmetros centralizados ────────────────────────────────────────────────
 // Todos os thresholds numéricos do classificador vivem aqui.
 // Ajuste aqui para calibrar sem precisar vasculhar a lógica.
@@ -506,15 +510,19 @@ async function buildForecast(beach, date, marineJson, windJson, { debug = false 
     ? (stormNeedsDowngrade ? "bom" : windowCond)
     : (["bom", "storm"].includes(bestCond) ? "marola" : bestCond);
 
+  const windSource = windJson.source === "met.no" ? "met.no" : "open-meteo";
   const data = {
-    beach, date, cond: dayCond,
+    beach, date, cond: dayCond, windSource,
     bestStart:  bestWindow?.startHour ?? null,
     bestEnd:    bestWindow?.endHour   ?? null,
     bestWindow: bestWindow ?? null,
     hours,
   };
-  if (!debug) cache[cacheKey] = { data, expiresAt: get6hTTL() };
+  if (!debug) {
+    const expiresAt = windSource === "open-meteo" ? get6hTTL() : Date.now() + FALLBACK_TTL_MS;
+    cache[cacheKey] = { data, expiresAt };
+  }
   return { ...data, cached: false };
 }
 
-module.exports = { getForecastData, getForecastDataBatch, logObservation };
+module.exports = { getForecastData, getForecastDataBatch, logObservation, FALLBACK_TTL_MS };

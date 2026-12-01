@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { getForecastData, getForecastDataBatch } = require("../services/forecast");
+const { getForecastData, getForecastDataBatch, FALLBACK_TTL_MS } = require("../services/forecast");
 const { getBeach, BEACHES } = require("../data/beaches");
 const { cache, isCacheValid, get6hTTL, saveToDisk, setCdnCache } = require("../lib/cache");
 
@@ -15,7 +15,9 @@ router.get("/forecast", async (req, res) => {
     const data = await getForecastData(beach, date, { debug });
     if (!debug) {
       saveToDisk();
-      setCdnCache(res);
+      // Com vento do plano B, a CDN guarda pouco para voltar logo ao Open-Meteo.
+      if (data.windSource === "met.no") setCdnCache(res, { maxAge: 60, stale: 600 });
+      else setCdnCache(res);
     }
     res.json(data);
   } catch (err) {
@@ -31,7 +33,7 @@ router.get("/forecast-all", async (req, res) => {
   const listKey = `forecast-all|${date}`;
   if (isCacheValid(cache[listKey])) {
     const cached = cache[listKey].data;
-    if (cached.loaded === cached.total) setCdnCache(res);
+    if (cached.loaded === cached.total && !cached.fallback) setCdnCache(res);
     else setCdnCache(res, { maxAge: 60, stale: 600 });
     return res.json(cached);
   }
@@ -43,11 +45,16 @@ router.get("/forecast-all", async (req, res) => {
   const results = await getForecastDataBatch(beachNames, date);
   const data = results.filter(Boolean);
 
-  const response = { date, beaches: data, total: beachNames.length, loaded: data.length };
+  const fallback = data.some(b => b.windSource === "met.no");
+  const response = { date, beaches: data, total: beachNames.length, loaded: data.length, ...(fallback && { fallback: true }) };
 
   // Lista completa: 6h. Parcial: 10 min, pra não reconstruir a lista a cada requisição quando uma praia
   // falha. Quando expira, só as praias que faltaram vão ao Open-Meteo (as outras estão no cache por praia).
-  if (data.length === beachNames.length) {
+  // Com vento do plano B: mesma validade curta das praias (ver FALLBACK_TTL_MS).
+  if (data.length === beachNames.length && fallback) {
+    cache[listKey] = { data: response, expiresAt: Date.now() + FALLBACK_TTL_MS };
+    setCdnCache(res, { maxAge: 60, stale: 600 });
+  } else if (data.length === beachNames.length) {
     cache[listKey] = { data: response, expiresAt: get6hTTL() };
     setCdnCache(res);
   } else if (data.length > 0) {
