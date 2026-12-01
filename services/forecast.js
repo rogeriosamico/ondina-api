@@ -3,6 +3,7 @@ const { getBeach } = require("../data/beaches");
 const { BEACH_PROFILES } = require("../data/beach-profiles");
 const { cache, isCacheValid, get6hTTL } = require("../lib/cache");
 const { getTideData } = require("./tide");
+const { getWindFallback, getWindFallbackMany } = require("./wind-fallback");
 
 // ─── Parâmetros centralizados ────────────────────────────────────────────────
 // Todos os thresholds numéricos do classificador vivem aqui.
@@ -261,9 +262,14 @@ async function getForecastData(beach, date, { debug = false } = {}) {
   const { lat, lng, timezone } = getBeach(beach);
   const { marineUrl, windUrl } = openMeteoUrls([{ lat, lng }], timezone, date);
 
-  const [marineRes, windRes] = await Promise.all([fetchWithTimeout(marineUrl), fetchWithTimeout(windUrl)]);
+  const [marineRes, windRes] = await Promise.all([fetchWithTimeout(marineUrl), fetchWithTimeout(windUrl).catch(() => null)]);
   const marineJson = await marineRes.json();
-  const windJson   = await windRes.json();
+  let windJson = await windRes?.json().catch(() => null);
+  // Open-Meteo de clima fora do ar (ex.: 503 "service is overloaded"): vento do MET Norway.
+  if (!windJson?.hourly) {
+    console.warn(`[forecast] ${beach}: vento do Open-Meteo indisponível (${windJson?.reason ?? "sem resposta"}), usando MET Norway`);
+    windJson = await getWindFallback({ lat, lng }, timezone || DEFAULT_TZ, date);
+  }
 
   return buildForecast(beach, date, marineJson, windJson, { debug });
 }
@@ -293,29 +299,37 @@ async function getForecastDataBatch(beaches, date, { chunkSize = 50 } = {}) {
     for (let k = 0; k < idxs.length; k += chunkSize) chunks.push({ tz, idxs: idxs.slice(k, k + chunkSize) });
   }
 
-  // Busca um bloco; se o Open-Meteo responder com erro (ex.: falha transitória ou limite de
-  // requisições), tenta de novo uma vez antes de desistir do bloco.
-  async function fetchChunk(tz, idxs) {
-    const coords = idxs.map(i => getBeach(beaches[i]));
-    const { marineUrl, windUrl } = openMeteoUrls(coords, tz, date);
+  // Busca uma URL multi-coordenada do Open-Meteo; em erro (falha transitória, limite de
+  // requisições, serviço sobrecarregado) tenta de novo uma vez antes de desistir.
+  async function fetchOpenMeteo(url, n) {
     let lastErr;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const [marineRes, windRes] = await Promise.all([fetchWithTimeout(marineUrl, 20000), fetchWithTimeout(windUrl, 20000)]);
-        const marineAll = [].concat(await marineRes.json());
-        const windAll   = [].concat(await windRes.json());
-        const apiErr = [marineAll[0], windAll[0]].find(j => j?.error);
-        if (apiErr) throw new Error(`Open-Meteo: ${apiErr.reason}`);
-        if (marineAll.length !== idxs.length || windAll.length !== idxs.length) {
-          throw new Error(`Open-Meteo devolveu ${marineAll.length}/${windAll.length} locais, esperado ${idxs.length}`);
-        }
-        if (marineAll.some(j => !j?.hourly) || windAll.some(j => !j?.hourly)) throw new Error("resposta sem hourly");
-        return { marineAll, windAll };
+        const all = [].concat(await (await fetchWithTimeout(url, 20000)).json());
+        if (all[0]?.error) throw new Error(`Open-Meteo: ${all[0].reason}`);
+        if (all.length !== n) throw new Error(`Open-Meteo devolveu ${all.length} locais, esperado ${n}`);
+        if (all.some(j => !j?.hourly)) throw new Error("resposta sem hourly");
+        return all;
       } catch (err) {
         lastErr = err;
       }
     }
     throw lastErr;
+  }
+
+  // Ondas e vento vêm de serviços diferentes do Open-Meteo (marine-api e api) e caem
+  // separados. Sem ondas não há previsão; sem vento, o MET Norway cobre.
+  async function fetchChunk(tz, idxs) {
+    const coords = idxs.map(i => getBeach(beaches[i]));
+    const { marineUrl, windUrl } = openMeteoUrls(coords, tz, date);
+    const [marine, wind] = await Promise.allSettled([
+      fetchOpenMeteo(marineUrl, idxs.length),
+      fetchOpenMeteo(windUrl, idxs.length),
+    ]);
+    if (marine.status === "rejected") throw marine.reason;
+    if (wind.status === "fulfilled") return { marineAll: marine.value, windAll: wind.value };
+    console.warn(`[forecast-all] vento do bloco ${tz} indisponível (${wind.reason.message}), usando MET Norway`);
+    return { marineAll: marine.value, windAll: await getWindFallbackMany(coords, tz, date) };
   }
 
   await Promise.all(chunks.map(async ({ tz, idxs }) => {
