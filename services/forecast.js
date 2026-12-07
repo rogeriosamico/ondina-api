@@ -13,7 +13,7 @@ const FALLBACK_TTL_MS = 15 * 60 * 1000;
 // Todos os thresholds numéricos do classificador vivem aqui.
 // Ajuste aqui para calibrar sem precisar vasculhar a lógica.
 const SURF_CONFIG = {
-  // Alturas de transição de veredito (metros)
+  // Alturas de transição padrão (metros). Cada praia tem as suas em `heights` no perfil.
   heights: { flat: 0.30, marola: 0.70, bom: 1.40 },  // > 1.40 = storm
 
   // Período para promoção/rebaixamento
@@ -68,13 +68,24 @@ function calcSwellEnergy(swellHeight, swellPeriod) {
   return { score, kj };
 }
 
-function getWindType(windDirDeg, swellDirDeg) {
-  if (windDirDeg == null || swellDirDeg == null) return "cross";
-  let diff = Math.abs(windDirDeg - swellDirDeg);
-  if (diff > 180) diff = 360 - diff;
-  if (diff < 45)  return "onshore";
-  if (diff > 135) return "offshore";
-  return "cross";
+// Vento em relação à própria praia: `offshoreDirs` (perfil) diz de onde sopra o terral ali.
+// Terral: a menos de 45° do centro dessas direções, ou a até 22,5° de uma delas.
+// Maral: a mais de 135° do centro. O resto é lateral.
+const DIR_DEG = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SO: 225, O: 270, NO: 315 };
+
+function angleDiff(a, b) {
+  const diff = Math.abs(a - b) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function getWindType(windDirDeg, offshoreDirs) {
+  if (windDirDeg == null || !offshoreDirs?.length) return "cross";
+  const degs = offshoreDirs.map((d) => DIR_DEG[d]);
+  const sum = (fn) => degs.reduce((total, d) => total + fn((d * Math.PI) / 180), 0);
+  const center = ((Math.atan2(sum(Math.sin), sum(Math.cos)) * 180) / Math.PI + 360) % 360;
+  const fromCenter = angleDiff(windDirDeg, center);
+  if (fromCenter < 45 || degs.some((d) => angleDiff(windDirDeg, d) <= 22.5)) return "offshore";
+  return fromCenter > 135 ? "onshore" : "cross";
 }
 
 // Retorna altura efetiva combinando swell dominante + secundário.
@@ -90,9 +101,9 @@ function calcEffectiveHeight(domH, domKj, secH, secKj, secPeriod) {
 
 // ─── Classificação por hora ───────────────────────────────────────────────────
 
-function classify({ swellHeight, swellPeriod, effectiveHeight, windSpeed, windType }) {
+function classify({ swellHeight, swellPeriod, effectiveHeight, windSpeed, windType, heights }) {
   const h = Math.max(swellHeight || 0, effectiveHeight || 0);
-  const { flat, marola, bom } = SURF_CONFIG.heights;
+  const { flat, marola, bom } = heights || SURF_CONFIG.heights;
   const { upgradeMin, downgradeMax } = SURF_CONFIG.period;
   const { weakOnshore, moderateOnshore, offshoreMax } = SURF_CONFIG.wind;
 
@@ -119,6 +130,7 @@ function classify({ swellHeight, swellPeriod, effectiveHeight, windSpeed, windTy
       base = COND_ORDER[Math.max(COND_ORDER.indexOf("marola"), idx() - 1)];
     }
   } else if (windType === "offshore" && wind < offshoreMax) {
+    // Terral melhora mesmo com período curto (diferente de perfil e maré).
     if (base !== "storm") base = COND_ORDER[Math.min(BOOST_CAP_IDX, idx() + 1)];
   }
 
@@ -418,7 +430,6 @@ async function buildForecast(beach, date, marineJson, windJson, { debug = false 
     const dominantHeight = useSwell2 ? swell2Height : swellHeight;
     const dominantPeriod = useSwell2 ? swell2Period : swellPeriod;
     const dominantDir    = useSwell2 ? swell2Dir    : swellDir;
-    const dominantDirDeg = useSwell2 ? swell2DirDeg : swellDirDeg;
     const secHeight      = useSwell2 ? swellHeight  : swell2Height;
     const secPeriod      = useSwell2 ? swellPeriod  : swell2Period;
     const secDir         = useSwell2 ? swellDir     : swell2Dir;
@@ -429,7 +440,7 @@ async function buildForecast(beach, date, marineJson, windJson, { debug = false 
     const swellKj     = useSwell2 ? kj2     : kj1;
 
     const effectiveHeight = calcEffectiveHeight(dominantHeight, domKj, secHeight, secKj, secPeriod);
-    const windType = getWindType(windDirDeg, dominantDirDeg);
+    const windType = getWindType(windDirDeg, beachProfile?.offshoreDirs);
 
     const baseCond = classify({
       swellHeight: dominantHeight,
@@ -437,6 +448,7 @@ async function buildForecast(beach, date, marineJson, windJson, { debug = false 
       effectiveHeight,
       windSpeed,
       windType,
+      heights: beachProfile?.heights,
     });
 
     const condAfterProfile = applyBeachProfile(baseCond, dominantDir, dominantPeriod, secDir, secPeriod, beachProfile, dominantPeriod);

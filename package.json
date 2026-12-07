@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "check:beaches": "node scripts/check-beaches.js",
+    "test": "node scripts/check-beaches.js"
   },
   "keywords": [],
   "author": "",

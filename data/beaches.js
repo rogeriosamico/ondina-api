@@ -31,6 +31,7 @@ const BEACHES = {
   "Intermares":             { lat: -7.0466,  lng: -34.8413, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Bessa":                  { lat: -7.0808,  lng: -34.8189, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Praia de Campina":       { lat: -6.8098,  lng: -34.9140, state: "pb", harbor: "pb01", timezone: "America/Recife" },
+  "Ponta de Campina":       { lat: -7.0317,  lng: -34.8303, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Barra de Camaratuba":    { lat: -6.5938,  lng: -34.9662, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Pedra do Sal":           { lat: -2.8059,  lng: -41.7282, state: "pi", harbor: "pi01", timezone: "America/Recife" },
 
@@ -98,6 +99,7 @@ const BEACHES = {
 
   // ─── Santa Catarina ──────────────────────────────────────────────────────────
   "Praia Brava":                { lat: -26.9450,  lng: -48.6320,  state: "sc", harbor: "sc02", timezone: "America/Sao_Paulo" },
+  "Gravatá":                    { lat: -26.8419,  lng: -48.6312,  state: "sc", harbor: "sc02", timezone: "America/Sao_Paulo" },
   "Mariscal":                   { lat: -27.1774,  lng: -48.4998,  state: "sc", harbor: "sc02", timezone: "America/Sao_Paulo" },
   "Joaquina":                   { lat: -27.6343,  lng: -48.4544,  state: "sc", harbor: "sc03", timezone: "America/Sao_Paulo" },
   "Praia Mole":                 { lat: -27.6034,  lng: -48.4370,  state: "sc", harbor: "sc03", timezone: "America/Sao_Paulo" },
