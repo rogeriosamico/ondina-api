@@ -1,0 +1,37 @@
+# Mantém a lista da Home pronta no CDN da Vercel, para ninguém esperar a montagem do zero
+# (3–4s com cache frio; ~0,3s servida do CDN).
+#
+# Pede a mesma URL que o app pede (/forecast-all?date=…&fields=summary) para hoje e amanhã
+# no horário de Brasília. O CDN guarda 30 min e pode servir a versão anterior por mais 6h
+# enquanto busca a nova (stale-while-revalidate), então a cada 2h basta: a lista nunca
+# chega fria, inclusive na virada do dia.
+#
+# Não aquecer mais vezes que isso: cada montagem fria conta ~250 chamadas na cota diária
+# do Open-Meteo (cada coordenada conta uma).
+name: Previsão — aquecer cache da Home
+
+on:
+  schedule:
+    - cron: "5 */2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: warm-forecast
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pedir hoje e amanhã
+        env:
+          API: https://swellcheck.vercel.app
+        run: |
+          for offset in 0 1; do
+            day=$(TZ=America/Sao_Paulo date -d "+${offset} day" +%F)
+            url="$API/forecast-all?date=${day}&fields=summary"
+            out=$(curl -sS --max-time 60 -o /dev/null -D - -w "status=%{http_code} tempo=%{time_total}s" "$url")
+            echo "$day: $(echo "$out" | tail -1) $(echo "$out" | grep -i '^x-vercel-cache' | tr -d '\r')"
+            echo "$out" | tail -1 | grep -q "status=200"
+          done

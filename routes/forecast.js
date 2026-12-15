@@ -26,22 +26,18 @@ router.get("/forecast", async (req, res) => {
   }
 });
 
-router.get("/forecast-all", async (req, res) => {
-  const { date } = req.query;
-  if (!date) return res.status(400).json({ error: "Data obrigatória." });
+// Lista parcial ou com vento do plano B: pouco tempo "fresca" na CDN, mas pode ser servida
+// vencida por 30 min enquanto a CDN busca a nova em segundo plano (ninguém fica esperando).
+const SHORT_CDN = { maxAge: 60, stale: 1800 };
 
-  const listKey = `forecast-all|${date}`;
-  if (isCacheValid(cache[listKey])) {
-    const cached = cache[listKey].data;
-    if (cached.loaded === cached.total && !cached.fallback) setCdnCache(res);
-    else setCdnCache(res, { maxAge: 60, stale: 600 });
-    return res.json(cached);
-  }
+// Monta a lista de uma data. Requisições simultâneas para a mesma data (inclusive o retry do
+// front, que desiste em 15s) esperam a mesma promessa em vez de reconstruir tudo de novo.
+const inflight = new Map();
 
+async function buildForecastAll(date) {
   const beachNames = Object.keys(BEACHES);
   // Lote multi-coordenada: ~2 chamadas ao Open-Meteo por bloco de 50 praias, em vez de 2 por praia
-  // (ver getForecastDataBatch). Com ~120 praias o caminho antigo (lotes de 4 em sequência) não
-  // cabia no timeout de 15s do front com cache frio.
+  // (ver getForecastDataBatch).
   const results = await getForecastDataBatch(beachNames, date);
   const data = results.filter(Boolean);
 
@@ -51,21 +47,47 @@ router.get("/forecast-all", async (req, res) => {
   // Lista completa: 6h. Parcial: 10 min, pra não reconstruir a lista a cada requisição quando uma praia
   // falha. Quando expira, só as praias que faltaram vão ao Open-Meteo (as outras estão no cache por praia).
   // Com vento do plano B: mesma validade curta das praias (ver FALLBACK_TTL_MS).
+  const listKey = `forecast-all|${date}`;
   if (data.length === beachNames.length && fallback) {
     cache[listKey] = { data: response, expiresAt: Date.now() + FALLBACK_TTL_MS };
-    setCdnCache(res, { maxAge: 60, stale: 600 });
   } else if (data.length === beachNames.length) {
     cache[listKey] = { data: response, expiresAt: get6hTTL() };
-    setCdnCache(res);
   } else if (data.length > 0) {
     cache[listKey] = { data: response, expiresAt: Date.now() + PARTIAL_TTL_MS };
-    setCdnCache(res, { maxAge: 60, stale: 600 });
   }
-  if (data.length > 0) {
-    saveToDisk();
-  }
+  if (data.length > 0) saveToDisk();
+  return response;
+}
 
-  res.json(response);
+function getForecastAll(date) {
+  const listKey = `forecast-all|${date}`;
+  if (isCacheValid(cache[listKey])) return Promise.resolve(cache[listKey].data);
+  if (!inflight.has(date)) {
+    inflight.set(date, buildForecastAll(date).finally(() => inflight.delete(date)));
+  }
+  return inflight.get(date);
+}
+
+// `fields=summary`: só o que as listas do app usam (nome e veredito de cada praia), ~25x menor.
+// Sem o parâmetro, devolve as 24 horas de cada praia (o prerender do build usa).
+function summarize(response) {
+  return { ...response, beaches: response.beaches.map(b => ({ beach: b.beach, cond: b.cond })) };
+}
+
+router.get("/forecast-all", async (req, res) => {
+  const { date } = req.query;
+  if (!date) return res.status(400).json({ error: "Data obrigatória." });
+
+  try {
+    const response = await getForecastAll(date);
+    if (response.loaded === 0) res.set("Cache-Control", "no-store"); // tudo falhou: não guardar
+    else if (response.loaded === response.total && !response.fallback) setCdnCache(res);
+    else setCdnCache(res, SHORT_CDN);
+    res.json(req.query.fields === "summary" ? summarize(response) : response);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Erro ao buscar dados." });
+  }
 });
 
 module.exports = router;
