@@ -5,14 +5,20 @@ const fetch = require("node-fetch");
 const { getBeach } = require("../data/beaches");
 const { cache, isCacheValid, get6hTTL } = require("../lib/cache");
 
-let db = null;
+// Guarda a promessa, não o banco: o /forecast-all chama getDB() para ~110 praias ao mesmo
+// tempo, e guardando só o resultado cada uma lia e parseava os 5,9 MB do SQLite de novo.
+let dbPromise = null;
 
-async function getDB() {
-  if (db) return db;
-  const SQL = await initSqlJs();
-  const buf = fs.readFileSync(path.join(__dirname, "../taubinha.sqlite"));
-  db = new SQL.Database(buf);
-  return db;
+function getDB() {
+  dbPromise ??= (async () => {
+    const SQL = await initSqlJs();
+    const buf = fs.readFileSync(path.join(__dirname, "../taubinha.sqlite"));
+    return new SQL.Database(buf);
+  })().catch(err => {
+    dbPromise = null; // deixa a próxima chamada tentar de novo
+    throw err;
+  });
+  return dbPromise;
 }
 
 // Porto de cada `harbor` usado em data/beaches.js, identificado pelo NOME (estável),
@@ -193,7 +199,12 @@ async function getTideFromOpenMeteo(lat, lng, timezone, date) {
   } finally {
     clearTimeout(timer);
   }
-  const levels = json?.hourly?.sea_level_height_msl;
+  return tideFromLevels(json?.hourly?.sea_level_height_msl);
+}
+
+// Série horária de sea_level_height_msl (Open-Meteo Marine) → preamares/baixa-mares no formato
+// da tábua. A previsão chama direto com o dado que já veio no lote marine.
+function tideFromLevels(levels) {
   if (!Array.isArray(levels) || levels.filter(v => v != null).length < 2) return null;
 
   const extrema = findTideExtrema(levels);
@@ -211,7 +222,9 @@ function warnMissingTable(harbor, date) {
   console.warn(`[tide] sem tábua da Marinha para ${harbor} em ${date} — usando Open-Meteo`);
 }
 
-async function getTideData(date, beachName) {
+// `skipRemote`: usado pela previsão (buildForecast), que já recebe o nível do mar no lote do
+// Open-Meteo Marine. Sem tábua, devolve null em vez de fazer uma chamada por praia.
+async function getTideData(date, beachName, { skipRemote = false } = {}) {
   const beachData = beachName ? getBeach(beachName) : null;
   if (!beachData) return null;
 
@@ -225,6 +238,7 @@ async function getTideData(date, beachName) {
   // Assim o gráfico nunca some numa virada de ano. Ver BEACHES.md, "Maré: como se mantém sozinha".
   let tides = harbor ? await getTideFromSQLite(harbor, date) : null;
   let source = tides ? "marinha" : "open-meteo";
+  if (!tides && skipRemote) return null;
   if (!tides) {
     if (harbor) warnMissingTable(harbor, date);
     tides = await getTideFromOpenMeteo(beachData.lat, beachData.lng, beachData.timezone, date);
@@ -236,4 +250,4 @@ async function getTideData(date, beachName) {
   return data;
 }
 
-module.exports = { getTideData, HARBORS };
+module.exports = { getTideData, tideFromLevels, HARBORS };

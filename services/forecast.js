@@ -2,7 +2,7 @@ const fetch = require("node-fetch");
 const { getBeach } = require("../data/beaches");
 const { BEACH_PROFILES } = require("../data/beach-profiles");
 const { cache, isCacheValid, get6hTTL } = require("../lib/cache");
-const { getTideData } = require("./tide");
+const { getTideData, tideFromLevels } = require("./tide");
 const { getWindFallback, getWindFallbackMany } = require("./wind-fallback");
 
 // Previsão montada com o vento do plano B (MET Norway) vale só 15 min no cache: assim que o
@@ -317,11 +317,12 @@ async function getForecastDataBatch(beaches, date, { chunkSize = 50 } = {}) {
 
   // Busca uma URL multi-coordenada do Open-Meteo; em erro (falha transitória, limite de
   // requisições, serviço sobrecarregado) tenta de novo uma vez antes de desistir.
+  // 7s por tentativa: as duas cabem nos 15s do front (uma resposta normal leva 1–2s).
   async function fetchOpenMeteo(url, n) {
     let lastErr;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const all = [].concat(await (await fetchWithTimeout(url, 20000)).json());
+        const all = [].concat(await (await fetchWithTimeout(url, 7000)).json());
         if (all[0]?.error) throw new Error(`Open-Meteo: ${all[0].reason}`);
         if (all.length !== n) throw new Error(`Open-Meteo devolveu ${all.length} locais, esperado ${n}`);
         if (all.some(j => !j?.hourly)) throw new Error("resposta sem hourly");
@@ -378,13 +379,16 @@ async function buildForecast(beach, date, marineJson, windJson, { debug = false 
   const sunsetHour = windJson.daily?.sunset?.[0]
     ? new Date(windJson.daily.sunset[0]).getHours() : 18;
 
-  // Maré: tenta carregar pontos do dia via SQLite (praias BR); ignora erros silenciosamente
+  // Maré: tábua da Marinha (SQLite) quando há. Sem tábua, usa o sea_level_height_msl que já veio
+  // na resposta marine (abaixo), sem chamada extra ao Open-Meteo por praia.
   let tidePts = null;
   let tideMin = 0, tideMax = 1;
   try {
-    const tideData = await getTideData(date, beach);
-    if (tideData?.tides?.length >= 2) {
-      tidePts = tideData.tides;
+    const tideData = await getTideData(date, beach, { skipRemote: true });
+    // Sem tábua: mesmos pontos que o /tide calcularia, a partir do nível do mar do lote marine.
+    const pts = tideData?.tides ?? tideFromLevels(marineJson.hourly.sea_level_height_msl);
+    if (pts?.length >= 2) {
+      tidePts = pts;
       const levels = tidePts.map(t => t.level);
       tideMin = Math.min(...levels);
       tideMax = Math.max(...levels);
