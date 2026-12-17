@@ -1,14 +1,15 @@
-# Atualiza a tábua de maré (taubinha.sqlite) a partir do arquivo público gerado dos PDFs da Marinha.
-# Sem ação humana: se entrar ano novo, faz commit no main e a Vercel sobe sozinha.
-# A partir de 15/12, se o ano seguinte ainda não entrou, o job fica vermelho (e-mail) para dar tempo de cobrar a fonte.
-# Se a fonte sumir ou vier inválida, o job fica vermelho (o GitHub avisa por e-mail) e o app
-# continua com a maré do Open-Meteo. Ver BEACHES.md, "Maré: como se mantém sozinha".
+# Maré, duas tarefas (ver BEACHES.md, "Maré: como se mantém"):
+# 1. v2 (principal, tabua-marinha.sqlite): confere a tábua lida dos PDFs da Marinha. A partir de
+#    15/11, se ainda não tem o ano seguinte, o job fica vermelho (e-mail) lembrando de baixar os PDFs
+#    e rodar scripts/tides/marinha/importar.py. A Marinha publica em outubro.
+# 2. v1 (alternativa, taubinha.sqlite): segue baixando o arquivo público do tabuamare.api.br; se
+#    entrar ano novo, faz commit no main. Ano faltando lá não deixa mais o job vermelho.
 name: Maré — sincronizar tábua
 
 on:
   schedule:
-    # Todo dia, 9h BRT, só de outubro a fevereiro: é quando o ano novo aparece
-    # (2026 entrou em 27/02/2026). De março a setembro não há o que buscar.
+    # Todo dia, 9h BRT, só de outubro a fevereiro: é quando o ano novo aparece.
+    # De março a setembro não há o que buscar.
     - cron: "0 12 * 10,11,12,1,2 *"
   workflow_dispatch:
 
@@ -33,7 +34,12 @@ jobs:
 
       - run: npm ci --omit=dev
 
-      - name: Sincronizar
+      - name: Conferir maré v2 (PDFs da Marinha)
+        id: v2
+        continue-on-error: true
+        run: node scripts/tides/check-marinha.js --lembrete
+
+      - name: Sincronizar v1 (taubinha)
         id: sync
         continue-on-error: true
         run: node scripts/tides/sync.js
@@ -51,8 +57,8 @@ jobs:
           git commit -m "Maré: atualiza tábua oficial (anos ${YEARS})"
           git push
 
-      - name: Falhar se a sincronização falhou
-        if: steps.sync.outcome == 'failure'
+      - name: Falhar se algo deu errado
+        if: steps.v2.outcome == 'failure' || steps.sync.outcome == 'failure'
         run: |
-          echo "A sincronização encontrou problema (ver o passo Sincronizar e o resumo do job)."
+          echo "Ver o resumo do job: maré v2 (PDFs) e/ou sincronização v1 (taubinha)."
           exit 1

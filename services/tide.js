@@ -5,20 +5,28 @@ const fetch = require("node-fetch");
 const { getBeach } = require("../data/beaches");
 const { cache, isCacheValid, get6hTTL } = require("../lib/cache");
 
-// Guarda a promessa, não o banco: o /forecast-all chama getDB() para ~110 praias ao mesmo
-// tempo, e guardando só o resultado cada uma lia e parseava os 5,9 MB do SQLite de novo.
-let dbPromise = null;
+// Versões da tábua oficial (mesmo schema, mesma consulta). A env TIDE_ENGINE escolhe qual vale;
+// voltar de versão = trocar a env na Vercel e fazer redeploy. Ver BEACHES.md, "Maré: como se mantém".
+//   v1: taubinha.sqlite — transcrição dos PDFs feita pelo dev do tabuamare.api.br (scripts/tides/sync.js)
+//   v2: tabua-marinha.sqlite — os PDFs da Marinha lidos pela gente (scripts/tides/marinha/importar.py)
+// Nas duas, sem tábua para a data, a maré vem do Open-Meteo.
+const TIDE_FILES = { v1: "taubinha.sqlite", v2: "tabua-marinha.sqlite" };
+const DEFAULT_ENGINE = TIDE_FILES[process.env.TIDE_ENGINE] ? process.env.TIDE_ENGINE : "v2";
 
-function getDB() {
-  dbPromise ??= (async () => {
+// Guarda a promessa, não o banco: o /forecast-all chama getDB() para ~110 praias ao mesmo
+// tempo, e guardando só o resultado cada uma lia e parseava o SQLite (vários MB) de novo.
+const dbPromises = {};
+
+function getDB(engine = DEFAULT_ENGINE) {
+  dbPromises[engine] ??= (async () => {
     const SQL = await initSqlJs();
-    const buf = fs.readFileSync(path.join(__dirname, "../taubinha.sqlite"));
+    const buf = fs.readFileSync(path.join(__dirname, "..", TIDE_FILES[engine]));
     return new SQL.Database(buf);
   })().catch(err => {
-    dbPromise = null; // deixa a próxima chamada tentar de novo
+    delete dbPromises[engine]; // deixa a próxima chamada tentar de novo
     throw err;
   });
-  return dbPromise;
+  return dbPromises[engine];
 }
 
 // Porto de cada `harbor` usado em data/beaches.js, identificado pelo NOME (estável),
@@ -58,11 +66,11 @@ const HARBORS = {
   rs01: { state: "rs", name: "PORTO DO RIO GRANDE%" },
 };
 
-async function getTideFromSQLite(harbor, date) {
+async function getTideFromSQLite(harbor, date, engine = DEFAULT_ENGINE) {
   const harborDef = HARBORS[harbor];
   if (!harborDef) return null;
 
-  const database = await getDB();
+  const database = await getDB(engine);
   const dateObj = new Date(date + "T12:00:00");
   const year  = dateObj.getFullYear();
   const month = dateObj.getMonth() + 1;
@@ -215,37 +223,39 @@ function tideFromLevels(levels) {
 
 // Avisa no log (uma vez por porto/ano por instância) que a tábua faltou e a maré veio do Open-Meteo.
 const warnedMissing = new Set();
-function warnMissingTable(harbor, date) {
-  const key = `${harbor}|${date.slice(0, 4)}`;
+function warnMissingTable(harbor, date, engine) {
+  const key = `${engine}|${harbor}|${date.slice(0, 4)}`;
   if (warnedMissing.has(key)) return;
   warnedMissing.add(key);
-  console.warn(`[tide] sem tábua da Marinha para ${harbor} em ${date} — usando Open-Meteo`);
+  console.warn(`[tide] sem tábua da Marinha (${engine}) para ${harbor} em ${date} — usando Open-Meteo`);
 }
 
 // `skipRemote`: usado pela previsão (buildForecast), que já recebe o nível do mar no lote do
 // Open-Meteo Marine. Sem tábua, devolve null em vez de fazer uma chamada por praia.
-async function getTideData(date, beachName, { skipRemote = false } = {}) {
+// `engine`: força uma versão da tábua (v1/v2) — só para comparar (GET /tide?engine=v1).
+async function getTideData(date, beachName, { skipRemote = false, engine } = {}) {
   const beachData = beachName ? getBeach(beachName) : null;
   if (!beachData) return null;
 
+  engine = TIDE_FILES[engine] ? engine : DEFAULT_ENGINE;
   const harbor   = beachData.harbor;
-  const cacheKey = harbor ? `tide|${harbor}|${date}` : `tide|om|${beachName}|${date}`;
+  const cacheKey = harbor ? `tide|${engine}|${harbor}|${date}` : `tide|om|${beachName}|${date}`;
 
   if (isCacheValid(cache[cacheKey])) return { ...cache[cacheKey].data, cached: true };
 
   // Tábua oficial (SQLite) quando a praia tem porto; sem porto, ou se o SQLite não tiver a data
   // (ano novo que ainda não entrou, dia faltando como o 16/12), cai na maré modelada do Open-Meteo.
-  // Assim o gráfico nunca some numa virada de ano. Ver BEACHES.md, "Maré: como se mantém sozinha".
-  let tides = harbor ? await getTideFromSQLite(harbor, date) : null;
+  // Assim o gráfico nunca some numa virada de ano. Ver BEACHES.md, "Maré: como se mantém".
+  let tides = harbor ? await getTideFromSQLite(harbor, date, engine) : null;
   let source = tides ? "marinha" : "open-meteo";
   if (!tides && skipRemote) return null;
   if (!tides) {
-    if (harbor) warnMissingTable(harbor, date);
+    if (harbor) warnMissingTable(harbor, date, engine);
     tides = await getTideFromOpenMeteo(beachData.lat, beachData.lng, beachData.timezone, date);
   }
   if (!tides) return null;
 
-  const data = { date, harbor: harbor ?? null, source, tides };
+  const data = { date, harbor: harbor ?? null, source, ...(harbor && { engine }), tides };
   cache[cacheKey] = { data, expiresAt: get6hTTL() };
   return data;
 }

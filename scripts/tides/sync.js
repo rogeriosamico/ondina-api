@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-// Robô de atualização da tábua de maré (taubinha.sqlite).
+// Robô de atualização da tábua de maré v1 (taubinha.sqlite).
+//
+// Desde 12/2026 a maré principal é a v2 (tabua-marinha.sqlite, lida pela gente dos PDFs da
+// Marinha). Este robô continua mantendo a v1 atualizada como alternativa (TIDE_ENGINE=v1), mas
+// não fica mais vermelho por ano faltando na fonte: o lembrete de ano novo é o check-marinha.js.
 //
 // Baixa o SQLite público que o dev do tabuamare.api.br gera dos PDFs da Marinha (CHM),
 // valida e copia para o nosso arquivo só os anos novos (ou corrigidos, do ano corrente em diante).
@@ -11,13 +15,13 @@
 //
 // Saída: código 0 = ok (com ou sem mudança); 1 = fonte indisponível ou inválida (o job fica
 // vermelho e o GitHub avisa por e-mail; o app segue no fallback do Open-Meteo).
-// Ver BEACHES.md, "Maré: como se mantém sozinha".
+// Ver BEACHES.md, "Maré: como se mantém".
 
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const initSqlJs = require("sql.js");
-const { HARBORS } = require("../../services/tide");
+const { all, years, validateYear } = require("./validate");
 
 // TIDES_DB, TIDES_SOURCE_FILE e TIDES_NOW existem só para teste (rodar contra cópias, sem rede).
 const DB_PATH = process.env.TIDES_DB || path.join(__dirname, "../../taubinha.sqlite");
@@ -26,8 +30,6 @@ const SOURCES = [
   "https://raw.githubusercontent.com/Ddiidev/tabua_mare_convert_pdf2db/HEAD/taubinha.sqlite",
 ];
 const TABLES = ["data_mare", "geo_location", "month_data", "day_data", "hour_data"];
-const MAX_MISSING_DAYS = 3;          // a tábua oficial já vem sem alguns dias (ex.: 16/12)
-const LEVEL_RANGE = [-1.5, 8.5];     // São Luís passa de 6 m; nada no Brasil passa disso
 const MAX_SIZE_MB = 25;              // folga para o bundle da Vercel
 const KEEP_PAST_YEARS = 1;           // guarda o ano anterior; mais velhos são removidos
 
@@ -48,18 +50,7 @@ function fail(msg) {
   process.exit(1);
 }
 
-const all = (db, sql, params = {}) => {
-  const stmt = db.prepare(sql);
-  stmt.bind(params);
-  const rows = [];
-  while (stmt.step()) rows.push(stmt.getAsObject());
-  stmt.free();
-  return rows;
-};
-
 const columns = (db, table) => all(db, `PRAGMA table_info(${table})`).map(c => c.name).join(",");
-
-const years = (db) => all(db, "SELECT DISTINCT year FROM data_mare ORDER BY year").map(r => r.year);
 
 // Impressão digital do conteúdo de um ano (independe dos ids e do cabeçalho do arquivo).
 function yearHash(db, year) {
@@ -74,28 +65,6 @@ function yearHash(db, year) {
     for (const p of pts) h.update(`${p.month}|${p.day}|${p.hour}|${p.level};`);
   }
   return h.digest("hex");
-}
-
-// Ano utilizável pelo app: todos os portos do HARBORS presentes, dias completos, alturas plausíveis.
-function validateYear(db, year) {
-  const problems = [];
-  const daysInYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
-  for (const [code, { state, name }] of Object.entries(HARBORS)) {
-    const harbor = all(db, `SELECT id FROM data_mare WHERE state = :s AND harbor_name LIKE :n AND year = :y ORDER BY id LIMIT 1`,
-      { ":s": state, ":n": name, ":y": year })[0];
-    if (!harbor) { problems.push(`${code}: porto ausente (${name.replace("%", "")})`); continue; }
-    const days = all(db, `SELECT m.month, d.day, COUNT(h.id) AS n, MIN(h.level) AS lo, MAX(h.level) AS hi
-        FROM day_data d JOIN month_data m ON d.month_data_id = m.id
-        LEFT JOIN hour_data h ON h.day_data_id = d.id
-        WHERE m.data_mare_id = :id GROUP BY m.month, d.day`, { ":id": harbor.id });
-    const missing = daysInYear - days.length;
-    if (missing > MAX_MISSING_DAYS) problems.push(`${code}: faltam ${missing} dias`);
-    const bad = days.filter(d => d.n < 2 || d.n > 8);
-    if (bad.length > MAX_MISSING_DAYS) problems.push(`${code}: ${bad.length} dias com extremos fora de 2–8`);
-    const out = days.filter(d => d.lo < LEVEL_RANGE[0] || d.hi > LEVEL_RANGE[1]);
-    if (out.length) problems.push(`${code}: ${out.length} dias com altura fora de ${LEVEL_RANGE.join(" a ")} m`);
-  }
-  return problems;
 }
 
 // Apaga um ano inteiro (todas as tabelas).
@@ -230,16 +199,14 @@ async function main() {
     changed = true;
   }
 
-  // Alarme: de 15/12 em diante, o ano seguinte já devia ter entrado (e, em jan/fev, o ano corrente).
-  // O job fica vermelho para o GitHub avisar por e-mail; o app segue no Open-Meteo até lá.
+  // Só aviso no resumo (v1 é a alternativa; o lembrete que fica vermelho é o da v2, check-marinha.js).
   const neededYear = now.getMonth() === 11 && now.getDate() >= 15 ? currentYear + 1
     : now.getMonth() <= 1 ? currentYear : null;
   const missingNeeded = neededYear && !years(local).includes(neededYear) && !(DRY_RUN && years(remote).includes(neededYear));
-  if (missingNeeded) note(`Atenção: ainda não temos a tábua de ${neededYear}. Até ela entrar, a maré vem do Open-Meteo.`);
+  if (missingNeeded) note(`Aviso: a fonte do taubinha ainda não tem ${neededYear}. Não afeta a maré v2.`);
 
   if (!changed) {
     note("Nada novo na fonte. Nosso arquivo não mudou.");
-    if (missingNeeded) fail(`tábua de ${neededYear} ainda não publicada na fonte — vale avisar o dev`);
     if (rejected) fail(`${rejected} ano(s) da fonte recusado(s) na validação; ver acima`);
     writeSummary();
     return;
@@ -261,7 +228,6 @@ async function main() {
   note(`Gravado: anos ${years(local).join(", ")}, ${mb.toFixed(1)} MB`);
   // O que passou foi gravado; se algum ano foi recusado, o job ainda fica vermelho para avisar.
   if (rejected) fail(`${rejected} ano(s) da fonte recusado(s) na validação; ver acima`);
-  if (missingNeeded) fail(`tábua de ${neededYear} ainda não publicada na fonte — vale avisar o dev`);
   writeSummary();
 }
 

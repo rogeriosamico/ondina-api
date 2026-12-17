@@ -8,6 +8,7 @@
         "maxDuration": 60,
         "includeFiles": [
           "taubinha.sqlite",
+          "tabua-marinha.sqlite",
           "node_modules/sql.js/dist/sql-wasm.wasm"
         ]
       }
