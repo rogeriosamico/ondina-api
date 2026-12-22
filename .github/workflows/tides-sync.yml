@@ -3,7 +3,8 @@
 #    15/11, se ainda não tem o ano seguinte, o job fica vermelho (e-mail) lembrando de baixar os PDFs
 #    e rodar scripts/tides/marinha/importar.py. A Marinha publica em outubro.
 # 2. v1 (alternativa, taubinha.sqlite): segue baixando o arquivo público do tabuamare.api.br; se
-#    entrar ano novo, faz commit no main. Ano faltando lá não deixa mais o job vermelho.
+#    entrar ano novo, faz commit no main. Falha da v1 (fonte fora do ar, quebrada ou ano recusado)
+#    vira só aviso no resumo do job, sem e-mail: quem deixa o job vermelho é só a v2.
 name: Maré — sincronizar tábua
 
 on:
@@ -57,8 +58,12 @@ jobs:
           git commit -m "Maré: atualiza tábua oficial (anos ${YEARS})"
           git push
 
-      - name: Falhar se algo deu errado
-        if: steps.v2.outcome == 'failure' || steps.sync.outcome == 'failure'
+      - name: Avisar se a v1 falhou
+        if: steps.sync.outcome == 'failure'
+        run: echo "::warning title=Maré v1 (taubinha)::Sincronização falhou; ver o resumo do job. A v2 segue como fonte principal."
+
+      - name: Falhar se a v2 deu errado
+        if: steps.v2.outcome == 'failure'
         run: |
-          echo "Ver o resumo do job: maré v2 (PDFs) e/ou sincronização v1 (taubinha)."
+          echo "Ver o resumo do job: maré v2 (PDFs da Marinha)."
           exit 1

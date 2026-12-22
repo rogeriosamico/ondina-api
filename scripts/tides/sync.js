@@ -13,8 +13,8 @@
 //   node scripts/tides/sync.js            # aplica
 //   node scripts/tides/sync.js --dry-run  # só mostra o que faria
 //
-// Saída: código 0 = ok (com ou sem mudança); 1 = fonte indisponível ou inválida (o job fica
-// vermelho e o GitHub avisa por e-mail; o app segue no fallback do Open-Meteo).
+// Saída: código 0 = ok (com ou sem mudança); 1 = fonte indisponível ou inválida. No workflow,
+// o 1 vira só aviso no resumo (sem e-mail): quem deixa o job vermelho é a v2.
 // Ver BEACHES.md, "Maré: como se mantém".
 
 const fs = require("fs");
@@ -50,7 +50,9 @@ function fail(msg) {
   process.exit(1);
 }
 
-const columns = (db, table) => all(db, `PRAGMA table_info(${table})`).map(c => c.name).join(",");
+// Compara só o conjunto de colunas: a ordem pode mudar na fonte (mudou em 12/2026) e a cópia
+// usa as colunas pelo nome.
+const columns = (db, table) => all(db, `PRAGMA table_info(${table})`).map(c => c.name).sort().join(",");
 
 // Impressão digital do conteúdo de um ano (independe dos ids e do cabeçalho do arquivo).
 function yearHash(db, year) {
