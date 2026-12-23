@@ -1,9 +1,10 @@
-// Barra praia incompleta: toda praia precisa de perfil (swell, período, vento terral e tamanho) e ficha de pesquisa.
+// Barra praia incompleta: toda praia precisa de coordenada com fonte (data/coord-sources.js), perfil (swell, período, vento terral e tamanho) e ficha de pesquisa.
 // Rodar: npm run check:beaches. Também roda no GitHub a cada push (.github/workflows/check-beaches.yml).
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { BEACHES } = require("../data/beaches");
 const { BEACH_PROFILES } = require("../data/beach-profiles");
+const { COORD_SOURCES } = require("../data/coord-sources");
 
 const DIRS = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
 const TIDES = ["low", "mid", "high"];
@@ -18,6 +19,10 @@ const spread = (a, b) => {
 
 for (const name of Object.keys(BEACHES)) {
   const fail = (msg) => errors.push(`${name}: ${msg}`);
+  const { lat, lng } = BEACHES[name];
+  const coord = COORD_SOURCES[name];
+  if (!coord?.source || !coord.checkedBy || !/^\d{4}-\d{2}-\d{2}$/.test(coord.checkedAt)) fail("coordenada sem fonte, quem conferiu ou data em data/coord-sources.js");
+  else if (coord.lat !== lat || coord.lng !== lng) fail("coordenada mudou sem nova conferência: atualizar data/coord-sources.js");
   const p = BEACH_PROFILES[name];
   if (!p) { fail("sem perfil em data/beach-profiles.js"); continue; }
   if (!validList(p.idealSwellDirs, DIRS)) fail("idealSwellDirs ausente ou inválido");
@@ -34,6 +39,7 @@ for (const name of Object.keys(BEACHES)) {
   else if (!/^- Vento offshore: .+\((fonte|deduzido)/m.test(ficha)) fail("ficha sem a origem do vento offshore (fonte ou deduzido)");
   if (ficha && !/^- Tamanho da onda: .+\((fonte|deduzido)/m.test(ficha)) fail("ficha sem a origem do tamanho da onda (fonte ou deduzido)");
 }
+for (const name of Object.keys(COORD_SOURCES)) if (!BEACHES[name]) errors.push(`${name}: fonte de coordenada sem praia em data/beaches.js`);
 for (const name of Object.keys(BEACH_PROFILES)) if (!BEACHES[name]) errors.push(`${name}: perfil sem praia em data/beaches.js`);
 
 if (errors.length) {
