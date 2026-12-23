@@ -3,33 +3,32 @@ const BEACHES = {
   "Itapuama":          { lat: -8.2972,  lng: -34.9528, state: "pe", harbor: "pe03", timezone: "America/Recife" },
   "Porto de Galinhas": { lat: -8.5075,  lng: -35.0028, state: "pe", harbor: "pe03", timezone: "America/Recife" },
   "Maracaípe":         { lat: -8.5328,  lng: -35.0072, state: "pe", harbor: "pe03", timezone: "America/Recife" },
-  "Madeiro":           { lat: -6.2283,  lng: -35.0508, state: "rn", harbor: "rn04", timezone: "America/Recife" },
+  "Madeiro":           { lat: -6.222582,  lng: -35.070959, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "Baía Formosa":      { lat: -6.3728,  lng: -35.0089, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "Cacimba do Padre":  { lat: -3.8498,  lng: -32.4390, state: "pe", harbor: "pe01", timezone: "America/Recife" },
-  "Jericoacoara":      { lat: -2.7975,  lng: -40.5128, state: "ce", harbor: "ce01", timezone: "America/Recife" },
+  "Jericoacoara":      { lat: -2.79717,  lng: -40.51844, state: "ce", harbor: "ce01", timezone: "America/Recife" },
   "Tourinhos":         { lat: -5.1033,  lng: -35.6986, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "Janga":             { lat: -7.9508,  lng: -34.8267, state: "pe", harbor: "pe02", timezone: "America/Recife" },
-  "Olinda":            { lat: -7.9908,  lng: -34.8416, state: "pe", harbor: "pe02", timezone: "America/Recife" },
-  "Ponta Negra":            { lat: -5.8906,  lng: -35.1778, state: "rn", harbor: "rn04", timezone: "America/Recife" },
+  "Olinda":            { lat: -7.99632,  lng: -34.83814, state: "pe", harbor: "pe02", timezone: "America/Recife" },
+  "Ponta Negra":            { lat: -5.88188,  lng: -35.17068, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "Praia do Francês":       { lat: -9.7706,  lng: -35.8400, state: "al", harbor: "al01", timezone: "America/Recife" },
-  "Japaratinga":            { lat: -9.0839,  lng: -35.2489, state: "al", harbor: "al01", timezone: "America/Recife" },
+  "Japaratinga":            { lat: -9.08961,  lng: -35.25592, state: "al", harbor: "al01", timezone: "America/Recife" },
   "Preá":                   { lat: -2.8133,  lng: -40.3789, state: "ce", harbor: "ce01", timezone: "America/Recife" },
   "Taíba":                  { lat: -3.5050,  lng: -38.9050, state: "ce", harbor: "ce01", timezone: "America/Recife" },
   "Flecheiras":             { lat: -3.2200,  lng: -39.2700, state: "ce", harbor: "ce01", timezone: "America/Recife" },
-  "Canoa Quebrada":         { lat: -4.5219,  lng: -37.7037, state: "ce", harbor: "ce02", timezone: "America/Recife" },
+  "Canoa Quebrada":         { lat: -4.52833,  lng: -37.69278, state: "ce", harbor: "ce02", timezone: "America/Recife" },
   "Praia do Futuro":        { lat: -3.7411,  lng: -38.4525, state: "ce", harbor: "ce02", timezone: "America/Recife" },
   "Ponta Grossa":           { lat: -4.6334,  lng: -37.5126, state: "ce", harbor: "ce02", timezone: "America/Recife" },
-  "Tiririca":               { lat: -14.2783, lng: -38.9978, state: "ba", harbor: "ba04", timezone: "America/Recife" },
+  "Tiririca":               { lat: -14.286, lng: -38.98559, state: "ba", harbor: "ba04", timezone: "America/Recife" },
   "Engenhoca":              { lat: -14.3529, lng: -39.0022, state: "ba", harbor: "ba04", timezone: "America/Recife" },
   "Itacarezinho":           { lat: -14.3816, lng: -39.0101, state: "ba", harbor: "ba04", timezone: "America/Recife" },
   "Praia do Forte":         { lat: -12.5786, lng: -38.0041, state: "ba", harbor: "ba01", timezone: "America/Recife" },
-  "Prado - Corumbau":       { lat: -17.3428, lng: -39.2178, state: "ba", harbor: "ba04", timezone: "America/Recife" },
   "Serrambi":               { lat: -8.5906,  lng: -35.0436, state: "pe", harbor: "pe03", timezone: "America/Recife" },
-  "Praia da Conceição":     { lat: -3.8553,  lng: -32.4103, state: "pe", harbor: "pe01", timezone: "America/Recife" },
+  "Praia da Conceição":     { lat: -3.84082,  lng: -32.41636, state: "pe", harbor: "pe01", timezone: "America/Recife" },
   "Praia do Amor":          { lat: -6.2318,  lng: -35.0418, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "São Miguel do Gostoso":  { lat: -5.1236,  lng: -35.6411, state: "rn", harbor: "rn04", timezone: "America/Recife" },
   "Intermares":             { lat: -7.0466,  lng: -34.8413, state: "pb", harbor: "pb01", timezone: "America/Recife" },
-  "Bessa":                  { lat: -7.0808,  lng: -34.8189, state: "pb", harbor: "pb01", timezone: "America/Recife" },
+  "Bessa":                  { lat: -7.07894,  lng: -34.82966, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Praia de Campina":       { lat: -6.8098,  lng: -34.9140, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Ponta de Campina":       { lat: -7.0317,  lng: -34.8303, state: "pb", harbor: "pb01", timezone: "America/Recife" },
   "Barra de Camaratuba":    { lat: -6.5938,  lng: -34.9662, state: "pb", harbor: "pb01", timezone: "America/Recife" },
@@ -88,14 +87,14 @@ const BEACHES = {
   "Cepilho":                    { lat: -23.3445,  lng: -44.7146,  state: "rj", harbor: "rj07", timezone: "America/Sao_Paulo" },
 
   // ─── Espírito Santo ──────────────────────────────────────────────────────────
-  "Regência":                   { lat: -19.6500,  lng: -39.8130,  state: "es", harbor: "es01", timezone: "America/Sao_Paulo" },
+  "Regência":                   { lat: -19.671269,  lng: -39.880642,  state: "es", harbor: "es01", timezone: "America/Sao_Paulo" },
   "Jacaraípe":                  { lat: -20.1351,  lng: -40.1817,  state: "es", harbor: "es02", timezone: "America/Sao_Paulo" },
   "Setiba":                     { lat: -20.6390,  lng: -40.4270,  state: "es", harbor: "es05", timezone: "America/Sao_Paulo" },
 
   // ─── Paraná ──────────────────────────────────────────────────────────────────
-  "Matinhos":                   { lat: -25.8200,  lng: -48.5320,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
-  "Guaratuba":                  { lat: -25.8551,  lng: -48.5617,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
-  "Ilha do Mel":                { lat: -25.5600,  lng: -48.3050,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
+  "Matinhos":                   { lat: -25.81829,  lng: -48.53025,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
+  "Guaratuba":                  { lat: -25.87918,  lng: -48.56743,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
+  "Ilha do Mel":                { lat: -25.54692,  lng: -48.29294,  state: "pr", harbor: "pr03", timezone: "America/Sao_Paulo" },
 
   // ─── Santa Catarina ──────────────────────────────────────────────────────────
   "Praia Brava":                { lat: -26.9450,  lng: -48.6320,  state: "sc", harbor: "sc02", timezone: "America/Sao_Paulo" },
@@ -110,10 +109,10 @@ const BEACHES = {
   "Silveira":                   { lat: -28.0397,  lng: -48.6089,  state: "sc", harbor: "sc04", timezone: "America/Sao_Paulo" },
   "Ferrugem":                   { lat: -28.0747,  lng: -48.6236,  state: "sc", harbor: "sc04", timezone: "America/Sao_Paulo" },
   "Praia do Rosa":              { lat: -28.1288,  lng: -48.6456,  state: "sc", harbor: "sc04", timezone: "America/Sao_Paulo" },
-  "Vila (Imbituba)":            { lat: -28.2250,  lng: -48.6560,  state: "sc", harbor: "sc04", timezone: "America/Sao_Paulo" },
+  "Vila (Imbituba)":            { lat: -28.2396,  lng: -48.65628,  state: "sc", harbor: "sc04", timezone: "America/Sao_Paulo" },
 
   // ─── Rio Grande do Sul ───────────────────────────────────────────────────────
-  "Praia da Cal":               { lat: -29.3390,  lng: -49.7230,  state: "rs", timezone: "America/Sao_Paulo" },
+  "Praia da Cal":               { lat: -29.34957,  lng: -49.731,  state: "rs", timezone: "America/Sao_Paulo" },
   "Guarita":                    { lat: -29.3579,  lng: -49.7336,  state: "rs", timezone: "America/Sao_Paulo" },
   "Tramandaí":                  { lat: -29.9909,  lng: -50.1258,  state: "rs", timezone: "America/Sao_Paulo" },
   "Cassino":                    { lat: -32.1900,  lng: -52.1580,  state: "rs", timezone: "America/Sao_Paulo" },
@@ -126,7 +125,7 @@ const BEACHES = {
   "Farol da Barra":             { lat: -13.0104,  lng: -38.5326,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Ondina":                     { lat: -13.0112,  lng: -38.5115,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Buracão":                    { lat: -13.0150,  lng: -38.4833,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
-  "Jardim de Alah":             { lat: -12.9960,  lng: -38.4560,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
+  "Jardim de Alah":             { lat: -12.99747,  lng: -38.44327,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Placaford":                  { lat: -12.9535,  lng: -38.3773,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Stella Maris":               { lat: -12.9403,  lng: -38.3306,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Flamengo":                   { lat: -12.9288,  lng: -38.3180,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
@@ -134,9 +133,9 @@ const BEACHES = {
 
   // ─── BA — Litoral Norte ──────────────────────────────────────────────────────
   "Ipitanga":                   { lat: -12.9080,  lng: -38.3010,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
-  "Arembepe":                   { lat: -12.7600,  lng: -38.1700,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
+  "Arembepe":                   { lat: -12.77889,  lng: -38.18417,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Guarajuba":                  { lat: -12.6590,  lng: -38.0765,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
-  "Itacimirim":                 { lat: -12.6230,  lng: -38.0420,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
+  "Itacimirim":                 { lat: -12.62759,  lng: -38.04768,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
   "Imbassaí":                   { lat: -12.4890,  lng: -37.9530,  state: "ba", harbor: "ba03", timezone: "America/Recife" },
 
   // ─── BA — Itacaré ────────────────────────────────────────────────────────────
@@ -146,13 +145,13 @@ const BEACHES = {
 
   // ─── Nordeste — outros ───────────────────────────────────────────────────────
   "Boldró":                     { lat: -3.8451,  lng: -32.4281,  state: "pe", harbor: "pe01", timezone: "America/Recife" },
-  "Paracuru":                   { lat: -3.4004,  lng: -39.0132,  state: "ce", harbor: "ce01", timezone: "America/Recife" },
+  "Paracuru":                   { lat: -3.40479,  lng: -39.02946,  state: "ce", harbor: "ce01", timezone: "America/Recife" },
 
   // ─── Portugal (teste de viagem — sem harbor, maré via Open-Meteo) ──────────
-  "Ribeira d'Ilhas":   { lat: 38.9714, lng: -9.4193, state: "Lisboa", timezone: "Europe/Lisbon" },
-  "Supertubos":        { lat: 39.3402, lng: -9.3607, state: "Leiria", timezone: "Europe/Lisbon" },
+  "Ribeira d'Ilhas":   { lat: 38.98774, lng: -9.41925, state: "Lisboa", timezone: "Europe/Lisbon" },
+  "Supertubos":        { lat: 39.34565, lng: -9.36472, state: "Leiria", timezone: "Europe/Lisbon" },
   "Nazaré":            { lat: 39.6033, lng: -9.0802, state: "Leiria", timezone: "Europe/Lisbon" },
-  "Praia Grande":      { lat: 38.8130, lng: -9.4720, state: "Lisboa", timezone: "Europe/Lisbon" },
+  "Praia Grande":      { lat: 38.81281, lng: -9.4784, state: "Lisboa", timezone: "Europe/Lisbon" },
   "Praia das Maçãs":   { lat: 38.8249, lng: -9.4701, state: "Lisboa", timezone: "Europe/Lisbon" },
   "Praia do Magoito":  { lat: 38.8604, lng: -9.4504, state: "Lisboa", timezone: "Europe/Lisbon" },
 

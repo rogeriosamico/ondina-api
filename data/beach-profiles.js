@@ -373,19 +373,6 @@ const BEACH_PROFILES = {
     heights: { flat: 0.6, marola: 0.8, bom: 2.4 },
   },
 
-  // Sul da Bahia, costa aberta S/SE — beach break sem proteção
-  // Fonte: localização (lat -17.3428), mesmo padrão do litoral sul BA
-  // Pesquisa de 07/12/2026 não achou fonte: perfil mantido. Ficha: docs/fichas-praias.md
-  "Prado - Corumbau": {
-    idealSwellDirs: ["S", "SE"],
-    minPeriod: 9,
-    badSwellDirs: ["N", "NO"],
-    idealTide: ["low", "mid"],
-    badTide:   ["high"],
-    offshoreDirs: ["O"],
-    heights: { flat: 0.3, marola: 0.7, bom: 2.0 },
-  },
-
   // ─── Paraíba ───────────────────────────────────────────────────────────────
 
   // Pesquisa de 07/12/2026, não validada em campo. Com fonte: swell (guia.waves.com.br).

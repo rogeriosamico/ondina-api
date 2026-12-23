@@ -190,17 +190,6 @@ Uma por praia. Nenhuma validada em campo. Toda praia nova ganha uma ficha aqui.
 - Fundo e nível: não encontrado
 - Ressalvas: No source about Placaford itself. The Piata guide is a neighbouring/wider area and was not used for any field.
 
-## Prado - Corumbau — BA
-- Swell ideal: S, SE (mantido, sem fonte)
-- Swell ruim: N, NO (mantido, sem fonte)
-- Período mínimo: 9s (mantido, sem fonte)
-- Maré ideal / ruim: low, mid / high (mantido, sem fonte)
-- Orientação: não encontrado
-- Vento offshore: O (deduzido do contorno da costa no OSM, praia virada para E)
-- Tamanho da onda: Flat abaixo de 0,3 m, Bom a partir de 0,7 m, Storm a partir de 2 m (deduzido, sem número em fonte: mínimo, início do Bom, limite do Storm (padrão, nível e um ano de swell))
-- Fundo e nível: não encontrado
-- Ressalvas: Probably NOT a surf spot: travel sources describe calm water with little or no waves (read via search summary only). Two surf searches found no surf data. Name mixes Prado town and Corumbau, about 90 km apart by road.
-
 ## Praia do Forte — BA
 - Swell ideal: E, SE, S (fonte: [surfbahia.com.br](https://www.surfbahia.com.br/guia-ver/praia-do-forte), [bahiaterra.com](https://www.bahiaterra.com/posts/onde-surfar-na-bahia), [surf-forecast.com](https://www.surf-forecast.com/breaks/Praiado-Forte_1))
 - Swell ruim: N, NO (mantido, sem fonte)
