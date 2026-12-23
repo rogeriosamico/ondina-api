@@ -185,10 +185,22 @@ async function runAlerts({ dry = false, force = false, date = tomorrowInBrazil()
 
   const report = { date, dry, force, verdicts, emails: [] };
   for (const [userId, email] of Object.entries(emails)) {
-    const due = alerts.filter((a) =>
+    let due = alerts.filter((a) =>
       a.user_id === userId
       && verdicts[a.beach_name]?.cond === "bom"
       && (force || a.last_sent_for !== date));
+    if (!due.length) continue;
+
+    // Entre a leitura dos alertas e aqui passa a busca das previsões: confere de novo, para não
+    // mandar e-mail a quem excluiu a conta ou desligou o alerta nesse meio tempo.
+    const { data: active, error: activeError } = await db
+      .from("alerts").select("id").eq("enabled", true).in("id", due.map((a) => a.id));
+    if (activeError) {
+      report.emails.push({ to: email, error: activeError.message });
+      continue;
+    }
+    const activeIds = new Set(active.map((a) => a.id));
+    due = due.filter((a) => activeIds.has(a.id));
     if (!due.length) continue;
 
     const items = due.map((a) => ({ beach: a.beach_name, best: verdicts[a.beach_name].best }));
